@@ -8,3 +8,65 @@
   --font-mono:
     ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 }
+
+/* A faint blueprint grid that fades out, so the hero has depth without noise. */
+.mmo-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--color-fd-border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-fd-border) 1px, transparent 1px);
+  background-size: 68px 68px;
+  mask-image: radial-gradient(ellipse 75% 60% at 50% 0%, #000 0%, transparent 78%);
+  opacity: 0.55;
+}
+
+/* A soft light source behind the headline. */
+.mmo-glow {
+  position: absolute;
+  left: 50%;
+  top: -28rem;
+  height: 52rem;
+  width: 90rem;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 45% 45% at 50% 50%,
+    color-mix(in oklab, var(--color-fd-primary) 14%, transparent),
+    transparent 70%
+  );
+}
+
+/* Hairline that fades at both ends, used as a section divider. */
+.mmo-rule {
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--color-fd-border) 15%,
+    var(--color-fd-border) 85%,
+    transparent
+  );
+}
+
+@keyframes mmo-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.mmo-rise {
+  animation: mmo-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mmo-rise {
+    animation: none;
+  }
+}
