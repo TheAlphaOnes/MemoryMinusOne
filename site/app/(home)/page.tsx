@@ -1,16 +1,23 @@
 import Link from 'next/link';
 
-const tree = [
-  { path: 'entities/people/', id: 'maya' },
-  { path: 'knowledge/preferences/', id: 'dining' },
-  { path: 'knowledge/decisions/', id: 'flat-2026' },
-  { path: 'workstreams/active/', id: 'move-lisbon' },
-  { path: 'sessions/', id: 'chat_1', unreliable: true },
+// The tree is the point, so it gets the space. Each line is one row of the
+// rendered tree, with an optional note pushed to the right so nothing wraps.
+const treeLines: Array<{ text: string; note?: string; tone?: 'strong' | 'muted' }> = [
+  { text: 'memory/' },
+  { text: '├── entities/people/' },
+  { text: '│   └── maya' },
+  { text: '├── knowledge/preferences/' },
+  { text: '│   └── dining', note: 'HEAD', tone: 'strong' },
+  { text: '├── knowledge/decisions/' },
+  { text: '│   └── flat-2026' },
+  { text: '├── workstreams/active/' },
+  { text: '│   └── move-lisbon' },
+  { text: '└── sessions/' },
+  { text: '    └── chat_1', note: 'unreliable', tone: 'muted' },
 ];
 
 const commits = [
   { id: 'a3f9c1', actor: 'decision', message: 'stated a food preference' },
-  { id: 'c81d55', actor: 'dream', message: 'moved a transfer detail onto a workstream' },
   { id: '7b2e04', actor: 'dream', message: 'shortened a story into a trait' },
 ];
 
@@ -54,21 +61,21 @@ export default function HomePage() {
       <div aria-hidden className="mmo-grid" />
 
       {/* Hero */}
-      <section className="relative mx-auto w-full max-w-6xl px-6 pt-20 pb-16 sm:pt-28">
-        <div className="grid items-center gap-14 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
-          <div className="mmo-rise">
-            <div className="flex items-center gap-3 font-mono text-[11px] tracking-[0.18em] text-fd-muted-foreground uppercase">
-              <span className="inline-block size-1.5 rounded-full bg-fd-primary" />
-              Memory layer for AI agents
-            </div>
+      <section className="relative mx-auto w-full max-w-6xl px-6 pt-20 pb-20 sm:pt-28">
+        <div className="mmo-rise">
+          <div className="flex items-center gap-3 font-mono text-[11px] tracking-[0.18em] text-fd-muted-foreground uppercase">
+            <span className="inline-block size-1.5 rounded-full bg-fd-primary" />
+            Memory layer for AI agents
+          </div>
 
-            <h1 className="mt-7 text-5xl leading-[0.92] font-semibold tracking-[-0.03em] text-balance sm:text-6xl lg:text-7xl">
-              Memory
-              <br />
-              Minus One
-            </h1>
+          <h1 className="mt-8 max-w-3xl text-[3.25rem] leading-[0.9] font-semibold tracking-[-0.035em] text-balance sm:text-7xl lg:text-[5.5rem]">
+            Memory Minus One
+          </h1>
+        </div>
 
-            <p className="mt-7 max-w-lg text-base leading-relaxed text-pretty text-fd-muted-foreground sm:text-lg">
+        <div className="mt-14 grid gap-12 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
+          <div className="mmo-rise flex flex-col justify-center [animation-delay:80ms]">
+            <p className="max-w-md text-base leading-relaxed text-pretty text-fd-muted-foreground sm:text-lg">
               One package, framework-free. You pass the Drizzle database you already have, and an AI
               SDK model when you want the library to read or write with a model. Memory for each user
               is a tree of files in your database, with its own history.
@@ -90,79 +97,70 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <div className="mt-9 inline-flex items-center gap-3 rounded-lg border border-fd-border bg-fd-card/50 px-4 py-2.5 font-mono text-[13px]">
+            <div className="mt-10 inline-flex w-fit items-center gap-3 rounded-lg border border-fd-border bg-fd-card/50 px-4 py-2.5 font-mono text-[13px]">
               <span className="text-fd-muted-foreground select-none">$</span>
               <span>pnpm add memory-minus-one</span>
             </div>
           </div>
 
-          {/* The shape of the thing */}
-          <div className="mmo-rise [animation-delay:120ms]">
-            <div className="overflow-hidden rounded-xl border border-fd-border bg-fd-card/60 shadow-2xl shadow-black/5 backdrop-blur-sm">
-              <div className="flex items-center gap-2 border-b border-fd-border px-4 py-3">
-                <span className="size-2.5 rounded-full bg-fd-muted-foreground/25" />
-                <span className="size-2.5 rounded-full bg-fd-muted-foreground/25" />
-                <span className="size-2.5 rounded-full bg-fd-muted-foreground/25" />
-                <span className="ml-2 font-mono text-[11px] text-fd-muted-foreground">
+          {/* The shape of the thing: a real tree, then the commits that wrote it */}
+          <div className="mmo-rise [animation-delay:160ms]">
+            <div className="rounded-2xl border border-fd-border bg-fd-card/40 p-6 backdrop-blur-sm sm:p-7">
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="font-mono text-[10px] tracking-[0.16em] text-fd-muted-foreground uppercase">
                   memory / user_1
+                </span>
+                <span className="font-mono text-[10px] text-fd-muted-foreground/50">
+                  one user&rsquo;s tree
                 </span>
               </div>
 
-              <div className="grid sm:grid-cols-[1fr_1.15fr]">
-                <div className="border-b border-fd-border p-4 sm:border-r sm:border-b-0">
-                  <p className="font-mono text-[10px] tracking-[0.16em] text-fd-muted-foreground uppercase">
-                    Tree
-                  </p>
-                  <ul className="mt-3.5 space-y-2 font-mono text-[11.5px]">
-                    {tree.map((entry) => (
-                      <li key={entry.id} className="flex items-baseline gap-2">
-                        <span
-                          className={
-                            entry.unreliable
-                              ? 'text-fd-muted-foreground/50'
-                              : 'text-fd-muted-foreground/70'
-                          }
-                        >
-                          {entry.path}
-                        </span>
-                        <span
-                          className={
-                            entry.unreliable
-                              ? 'text-fd-muted-foreground/60 italic'
-                              : 'text-fd-foreground'
-                          }
-                        >
-                          {entry.id}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-4 font-mono text-[10px] text-fd-muted-foreground/70">
-                    sessions are unreliable
-                  </p>
-                </div>
+              <div className="mmo-rule mt-5" />
 
-                <div className="p-4">
-                  <p className="font-mono text-[10px] tracking-[0.16em] text-fd-muted-foreground uppercase">
-                    History
-                  </p>
-                  <ul className="mt-3.5 space-y-3 font-mono text-[11.5px]">
-                    {commits.map((commit) => (
-                      <li key={commit.id}>
-                        <div className="flex items-baseline gap-2">
-                          <span className="text-fd-foreground">{commit.id}</span>
-                          <span className="text-fd-muted-foreground/60">{commit.actor}</span>
-                        </div>
-                        <p className="mt-0.5 text-fd-muted-foreground">{commit.message}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
+              <ul className="mt-5 space-y-[7px] font-mono text-[12px]">
+                {treeLines.map((line) => (
+                  <li key={line.text} className="flex items-baseline justify-between gap-4">
+                    <span
+                      className={
+                        line.tone === 'strong'
+                          ? 'text-fd-foreground'
+                          : line.tone === 'muted'
+                            ? 'text-fd-muted-foreground/45'
+                            : 'text-fd-muted-foreground/80'
+                      }
+                    >
+                      {line.text}
+                    </span>
+                    {line.note ? (
+                      <span
+                        className={
+                          line.tone === 'strong'
+                            ? 'shrink-0 text-[10px] tracking-[0.14em] text-fd-foreground uppercase'
+                            : 'shrink-0 text-[10px] tracking-[0.14em] text-fd-muted-foreground/50 uppercase'
+                        }
+                      >
+                        {line.note}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mmo-rule mt-6" />
+
+              <ul className="mt-5 space-y-3 font-mono text-[11.5px]">
+                {commits.map((commit) => (
+                  <li key={commit.id} className="flex items-baseline gap-3">
+                    <span className="shrink-0 text-fd-foreground">{commit.id}</span>
+                    <span className="shrink-0 text-fd-muted-foreground/50">{commit.actor}</span>
+                    <span className="text-fd-muted-foreground">{commit.message}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
-            <p className="mt-4 text-center font-mono text-[11px] text-fd-muted-foreground">
-              every write is a commit, and the parent stays readable
+            <p className="mt-4 font-mono text-[11px] text-fd-muted-foreground/70">
+              every write is a commit, and the parent revision stays readable
             </p>
           </div>
         </div>
@@ -181,7 +179,7 @@ export default function HomePage() {
 
         <div className="mt-10 grid gap-x-14 gap-y-10 sm:grid-cols-2">
           {principles.map((principle) => (
-            <div key={principle.n} className="group relative">
+            <div key={principle.n}>
               <div className="flex items-baseline gap-4">
                 <span className="font-mono text-[11px] text-fd-muted-foreground/60 tabular-nums">
                   {principle.n}
@@ -221,23 +219,21 @@ export default function HomePage() {
             </div>
           </div>
 
-          <dl className="grid grid-cols-2 gap-x-10 gap-y-5 font-mono text-[11px] sm:text-right">
-            <div>
-              <dt className="text-fd-muted-foreground/60">tables</dt>
-              <dd className="mt-1 text-fd-foreground">mmo_ prefixed</dd>
-            </div>
-            <div>
-              <dt className="text-fd-muted-foreground/60">history</dt>
-              <dd className="mt-1 text-fd-foreground">commit, log, show, diff</dd>
-            </div>
-            <div>
-              <dt className="text-fd-muted-foreground/60">search</dt>
-              <dd className="mt-1 text-fd-foreground">lexical, embedding, combined</dd>
-            </div>
-            <div>
-              <dt className="text-fd-muted-foreground/60">license</dt>
-              <dd className="mt-1 text-fd-foreground">MIT</dd>
-            </div>
+          <dl className="w-full space-y-3 font-mono text-[11px] sm:w-72">
+            {[
+              ['tables', 'mmo_ prefixed'],
+              ['history', 'commit, log, show, diff'],
+              ['search', 'lexical, embedding, combined'],
+              ['license', 'MIT'],
+            ].map(([term, value]) => (
+              <div
+                key={term}
+                className="flex items-baseline justify-between gap-6 border-b border-fd-border pb-2.5 last:border-0"
+              >
+                <dt className="text-fd-muted-foreground/60">{term}</dt>
+                <dd className="text-fd-foreground">{value}</dd>
+              </div>
+            ))}
           </dl>
         </div>
       </section>
