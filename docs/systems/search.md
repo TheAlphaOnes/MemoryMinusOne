@@ -1,0 +1,111 @@
+# Search
+
+Search answers "which current files match this query" for one user. It has two channels and one combiner. They are three functions. A caller who wants keyword search calls keyword search. A caller who wants embeddings calls embeddings. A caller who wants both asks for the combination.
+
+It does not write files, commits, or tickets. It reads `HEAD` only. Older revisions are reached with [versioning](versioning.md) `show`, not by searching them. Instinct's agent looked up old versions on purpose, with git. Ours does the same with `show`.
+
+There is no vector index in the first version. The Instinct probes were keyword probes. Embeddings are the extra channel we add for the probe keyword search failed.
+
+## Lexical
+
+```ts
+await user.search.lexical(query, { limit })
+```
+
+Case-insensitive match over the current files of this user. No model. No embedding table. `limit` defaults to 20. The probe image used 5 and 50. Both have to be expressible. `limit` is a cap on what we return, not a change in the ranking.
+
+### What is matched
+
+| Field | Tier | Why it is this tier |
+| --- | --- | --- |
+| File id, exact | 0, best | The id is the file's name. `dining` is the dining file. |
+| One alias, exact | 1 | This is the `takeout` → dining hit, and the `my gf` → person hit. |
+| Path segment, exact | 2 | `preferences` can surface files in that sector. Weaker than an alias, because the sector is broad. |
+| A token inside fact text | 3 | `pasta` inside the dining facts. |
+| Nothing | miss | Not returned. |
+
+A query is split on whitespace. A file scores by its best tier. Exact means the whole query equals the id or the whole alias, after lowercasing both sides. A multi-word query (`romantic partner`, `Italian noodles I enjoy`) is exact against an alias only when the whole string is that alias. It also matches tier 3 when every token appears in the facts. Tokens are not stemmed. `noodle` does not match `noodles`.
+
+Inside one tier, more matched aliases beat fewer, then the file whose `HEAD` commit is newer beats the older one. Recency is a tiebreak, not a tier. Instinct was good at recency when the words hit. It was not good at paraphrase. We do not promote a file only because it is new.
+
+### The probe image, as tests
+
+| Query | Lexical result |
+| --- | --- |
+| `pasta` | Dining first, because the fact text contains the token. |
+| `takeout` | Dining first, because `takeout` is an alias, even if no fact says it. |
+| `Italian noodles I enjoy` | No hit, unless some alias or fact contains every token. The reported dining file does not. The test asserts the absence. |
+| `pazta` | No hit. We do not run edit distance. The test asserts the absence. |
+| A person's name, `my gf`, `romantic partner` | That person first, when those strings are aliases on the file. |
+| That name plus an extra character | No special case. It hits only if a token or an alias still matches exactly. We do not claim the image's last row. |
+
+Two files may share an alias. Both return. The tier rules order them. We do not uniquify by sector.
+
+Lexical search does not consult `mmo_embedding`, the one-pager, todos, or recaps.
+
+## Embedding
+
+```ts
+await user.search.embedding(query, { model, limit })
+```
+
+Optional. `model` is an AI SDK embedding model. If the call and `createMemory` both omitted one, this throws `embedding_required`. It does not fall back to lexical.
+
+### What is stored
+
+One vector per current file, in `mmo_embedding`: user, file id, model id, and the vector as an array of numbers. No pgvector. No ANN index. Similarity is computed over this user's rows. One person's memory is small enough for that. An index later has to keep this function's signature.
+
+The text we embed is the markdown view from [files](files.md): id, kind, aliases, facts. Aliases are in the text so a vector has a chance on `takeout` too. That does not make the embedding channel responsible for the alias hit. Lexical already has it.
+
+The vector is written when a commit changes that file's `HEAD`, and only if an embedding model was configured on `createMemory`. If none was configured, commits do not embed, and the table stays empty. A later `search.embedding` call embeds the query and compares it to stored vectors. If the stored vectors are missing because no model was configured at write time, the call embeds each current file on read, stores them, and then ranks. That first call is slower. It does not change the tree.
+
+When `HEAD` moves, the old vector is replaced. Old revisions have no vectors. `show` does not search.
+
+Ranking is cosine similarity, highest first. A score of zero or below is a miss and is not returned. We do not return "closest" files when none of them are actually close. A floor avoids a nonsense ranking on an unrelated query. The floor is `0`. Negative cosine is a miss.
+
+The model id is stored with the vector. A query embedded with a different model id does not compare against those rows. It re-embeds the files with the model it was given. Comparing two models' spaces is a silent bug.
+
+### The miss lexical cannot fix
+
+`Italian noodles I enjoy` is the test of this channel. A fake embedding model in the test places that query next to the dining file and far from a person file. `search.embedding` ranks dining first. `search.lexical` on the same files still returns nothing. Both assertions stay.
+
+## Combined
+
+```ts
+await user.search.combined(query, {
+  model,
+  limit,
+  weights: { lexical: 0.5, embedding: 0.5 },
+})
+```
+
+Runs both channels. If no embedding model was passed, throws `embedding_required`. It does not quietly return the lexical list. A caller who can tolerate a lexical-only result calls `search.lexical`.
+
+A file's combined score is `weights.lexical * lexicalScore + weights.embedding * embeddingScore`.
+
+Lexical score is `1` at tier 0, `0.75` at tier 1, `0.5` at tier 2, `0.25` at tier 3, and `0` on a miss. Embedding score is the cosine, or `0` if that channel missed the file. Weights default to equal. They must be non-negative and not both zero, or the call is `invalid_weights`.
+
+A file missed by both is absent. A file hit by one is present, scored with a zero from the other. That is how `pasta` still wins when embeddings are lukewarm, and how `Italian noodles` can surface when lexical is zero, as long as the embedding score carries it.
+
+The result lists the file id, the combined score, and the two raw scores. The raw scores are how a caller sees which channel fired. Tools that only need lexical do not call `combined`.
+
+## What search refuses
+
+- A query that is empty or only whitespace. `invalid_query`, no scan.
+- Another user's files in the candidate set.
+- Writing a commit from either channel.
+- Treating a todo, a recap, or the one-pager as a hit.
+
+## How it connects
+
+- [files](files.md) supplies `HEAD` and the markdown view.
+- [versioning](versioning.md) moving `HEAD` is what makes an embedding stale.
+- [tools](tools.md) `grep` calls `search.lexical` only. The agent is not handed `combined` or `embedding` unless the application passes those tools itself. Keyword search is the Instinct behavior. The application opts into the other two by calling them, or by mounting its own tools.
+- [decision](decision.md)'s LLM plugin may call `lexical` as read-only context when choosing `supersedes`. That call does not write.
+
+## Invariants
+
+- `search.lexical` does not read `mmo_embedding` and does not require a model.
+- `search.embedding` and `search.combined` throw `embedding_required` rather than degrading.
+- A lexical test for `pazta` and for `Italian noodles I enjoy` asserts an empty result on the reported dining file.
+- Search results never include a file id that `files.read` would reject.

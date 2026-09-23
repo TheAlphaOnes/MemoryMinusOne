@@ -2,7 +2,7 @@
 
 A memory layer for an AI agent. You install one package, pass the Drizzle database you already have, and pass an [AI SDK](https://ai-sdk.dev) model when you want the library to read or write with a model. Memory for each user is a tree of files in your database. The library keeps its own history of that tree. It does not shell out to git, and it does not bring its own database.
 
-The shape of the files follows a public reconstruction of how Instinct stores memory: sectors, aliases, links between records, a one-pager, a session recap, and keyword search. The images that reconstruction is based on are in `.context/instinct-memory-system/`. What we kept, and what we refused, is written down in [docs/project.md](docs/project.md).
+The shape of the files follows a public reconstruction of how Instinct stores memory: sectors, aliases, links between records, a one-pager, a session recap, and keyword search. The images that reconstruction is based on are in `.context/instinct-memory-system/`. What we kept, and what we refused, is written down in [docs/systems/instinct.md](docs/systems/instinct.md). [docs/project.md](docs/project.md) is the map of the systems.
 
 This package does not run a dream, compact a chat, or file a memory on its own. Your application calls those when it wants them.
 
@@ -26,7 +26,7 @@ The tools mounted by default can list, read, and search files, and can look at h
 
 | Doc | What it is |
 | --- | --- |
-| [docs/project.md](docs/project.md) | Each piece of the system, what it is for, how it behaves, and how it connects. Includes what each Instinct image actually shows. |
+| [docs/project.md](docs/project.md) | Map of the library. Each system has its own file under [docs/systems](docs/systems). |
 | [docs/plan.md](docs/plan.md) | The module map, the public API, and the order we will build it in. |
 | [docs/rules.md](docs/rules.md) | How the code is written: module boundaries, the `mmo_` prefix, models, tests. |
 

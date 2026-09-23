@@ -1,6 +1,6 @@
 # Agent rules
 
-This repository is the Memory Minus One library. Read [docs/rules.md](docs/rules.md) before writing code. Read [docs/project.md](docs/project.md) and [docs/plan.md](docs/plan.md) before adding a module or changing the public API.
+This repository is the Memory Minus One library. Read [docs/rules.md](docs/rules.md) before writing code. Read [docs/project.md](docs/project.md) and the system file for the module you are changing before adding a module or changing the public API. The build order is [docs/plan.md](docs/plan.md).
 
 ## Commit after every coherent change
 
