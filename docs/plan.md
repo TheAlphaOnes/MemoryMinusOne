@@ -2,7 +2,7 @@
 
 Build order for Memory Minus One. The behavior each phase is aiming at is described in the system files linked from [project.md](project.md). The way the code is written is [rules.md](rules.md).
 
-Nothing in this file is implemented yet. `0.0.0` is the empty package.
+The phases below are implemented in `src/`. `0.0.0` is not published.
 
 ## Decisions that stay fixed
 
