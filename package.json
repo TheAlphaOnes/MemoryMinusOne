@@ -1,0 +1,14 @@
+{
+  "name": "memory-minus-one",
+  "version": "0.0.0",
+  "private": true,
+  "description": "User-scoped memory for AI agents. A virtual filesystem in your database, with its own version history.",
+  "license": "MIT",
+  "packageManager": "pnpm@10.28.2",
+  "keywords": [
+    "ai",
+    "memory",
+    "agents",
+    "drizzle"
+  ]
+}
