@@ -1,0 +1,67 @@
+---
+title: profile
+description: Read and set the identity fields, and refresh the one-pager cache built from the file tree.
+---
+
+`user.profile` is two documents. Identity is name, timezone, and account email, written by the application. The one-pager is a cache generated from the reliable files, written by a model call. They stay separate.
+
+## get
+
+```ts
+get(): Promise<{
+  identity: { name: string | null; timezone: string | null; email: string | null }
+  onePager: {
+    life: string | null
+    autonomy: string | null
+    voice: string | null
+    generatedAt: string | null
+  }
+}>
+```
+
+`get` reads the user row and the cached page. It does not call a model and does not invent a paragraph. A user row that does not exist is `unknown_user`.
+
+| Section | What it is |
+| --- | --- |
+| `life` | Circumstances, relevant people, relevant work. |
+| `autonomy` | When the agent should act and when it should ask. |
+| `voice` | How to talk to this user. |
+| `generatedAt` | When `refresh` finished. `null` until a refresh succeeds. |
+
+Before the first refresh the three sections and `generatedAt` are `null`. A page with an old `generatedAt` is stale, and the application can say so to the model. The library does not refuse to return a stale page.
+
+## setIdentity
+
+```ts
+setIdentity(input: {
+  name: string | null
+  timezone: string | null
+  email: string | null
+})
+```
+
+Returns the same value `get` returns. `setIdentity` writes the user row and does not write the one-pager. Passing `null` clears the field; the previous value is not kept because a field was omitted. The application sends the whole identity it wants stored.
+
+Identity is set by the application and is not a memory. It is not a file, it is not in history, and a dream does not call `setIdentity`.
+
+## refresh
+
+```ts
+refresh(input?: { model?: LanguageModel })
+```
+
+Returns the same value `get` returns. `refresh` reads the reliable `HEAD` through [files](/docs/api/files), skips `sessions/`, calls the language model, and replaces the cache. It does not write a commit. Replacing a cache is not a memory edit, and the files it was derived from stay in the tree and in history.
+
+`model` falls back to `models.language` from [createMemory](/docs/api/create-memory). With no model, `refresh` throws `model_required` and the cache is unchanged.
+
+The model returns a JSON object with string fields `life`, `autonomy`, and `voice`. A parse failure is `invalid_profile`, and the previous cache stays in place. A successful refresh sets `generatedAt` to the time it finished and returns the same value `get` returns.
+
+`refresh` is not called from [context](/docs/api/context) `assemble`. Opening a turn does not regenerate the page. Regeneration is this call, or a [dream](/docs/api/dream) called with `refreshProfile: true`, which runs `refresh` after the dream's commits so the page sees the consolidated tree.
+
+## Why the one-pager is not a file in the tree
+
+- A file in the tree would be a file a dream can edit. The dream would then be able to rewrite the summary of the dream, and the next dream would read its own summary as if it were a stored fact.
+- It is not searched. A hit on the one-pager would double-count the files it was built from.
+- It is not in history. There is nothing to diff, because the source files are already versioned.
+- It is not a place to store a fact that exists nowhere else. If the page says the user likes pasta, the dining file should already say it. A refresh that is the only copy of a fact is a bug in the prompt, and the fact should have gone through [decisions](/docs/api/decisions).
+- It is not edited by the answering agent. The [tools](/docs/api/tools) cannot reach it.

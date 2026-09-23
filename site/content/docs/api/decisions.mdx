@@ -1,0 +1,155 @@
+---
+title: decisions
+description: Judge new text into a ticket, then commit the ticket that stores or corrects a memory file.
+---
+
+`user.decisions` is the write path for new text. It is two calls: `decide` returns a ticket and writes nothing, `apply` commits the ticket or refuses it. The application sequences them, so it can show the ticket, drop it, or store it before anything lands in the tree. See [decisions](/docs/concepts/decisions).
+
+```ts
+const ticket = await user.decisions.decide({ source: "turn", text: "I love pasta" }, { model })
+await user.decisions.apply(ticket)
+```
+
+`decide` does not write a file and does not write a commit. `apply` does not call a model and does not call the plugin.
+
+## decide
+
+```ts
+decide(
+  input: { source: "turn" | "session" | "developer"; text: string; sessionId?: string; occurredAt?: string },
+  call?: { model?: LanguageModel; plugin?: DecisionPlugin },
+): Promise<DecisionTicket>
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `source` | `"turn" \| "session" \| "developer"` | Where the text came from. It does not change validation. |
+| `text` | `string` | The material to judge. |
+| `sessionId` | `string` (optional) | Loads that session recap and passes it to the plugin as `session`. |
+| `occurredAt` | `string` (optional) | When the thing happened. The plugin may put that date into a fact. |
+| `call.model` | `LanguageModel` (optional) | Used by the plugin. Falls back to `models.language` from [createMemory](/docs/api/create-memory). |
+| `call.plugin` | `DecisionPlugin` (optional) | Overrides the plugin passed to `createMemory`. |
+
+The plugin is `call.plugin`, then the `decision` option from `createMemory`. If neither is set, `decide` throws `plugin_required`. There is no default plugin that stores everything.
+
+When `sessionId` is set, `decide` reads that session file and passes it as a `SessionDirective`. The directive is context for the judgment, not a fact. The core does not copy the recap into the ticket. If the session was never opened, `session` is `null`.
+
+## Types the plugin sees
+
+```ts
+type DecisionInput = {
+  userId: string
+  source: "turn" | "session" | "developer"
+  text: string
+  sessionId?: string
+  occurredAt?: string
+}
+
+type SessionDirective = {
+  sessionId: string
+  reliable: false
+  anchors: string[]
+  openLoops: string[]
+  identifiers: string[]
+  completed: string[]
+  writtenAt: string | null
+}
+```
+
+`DecisionInput` is the input shape above plus `userId`; the handle supplies `userId`, so the public call takes it without that field. Both types are exported from the package root. `reliable` is always `false`: the directive is a conversation recap, not a stored fact.
+
+## DecisionTicket
+
+```ts
+type DecisionTicket = {
+  action: "store" | "drop" | "correct" | "defer"
+  sector?: string
+  type?: Kind
+  title?: string
+  fileId?: string
+  facts?: string[]
+  aliases?: string[]
+  links?: string[]
+  supersedes?: string
+  reason: string
+}
+```
+
+`DecisionTicket` is exported as a type from the package root. `DecisionAction` is declared in `src/decision/index.ts` and is not exported. `type` is a `Kind`, the kind the sector allows; `Kind` is declared in `src/utilities/index.ts` and is not exported either.
+
+`reason` is required on every action. It is stored on the decision row and copied into the commit message when a commit happens. An empty reason is `invalid_ticket`.
+
+| Action | Required besides `reason` | What `apply` does |
+| --- | --- | --- |
+| `store` | `sector`, at least one fact, and `fileId` or `title` | One commit. Creates the file, or fails with `file_exists` if the id is already in `HEAD`. |
+| `correct` | `supersedes`, at least one fact | One commit. Replaces that file. The previous revision stays in history. |
+| `drop` | nothing else | No commit. The row records the drop. |
+| `defer` | nothing else | No commit. The application may ask again later. |
+
+## apply
+
+`apply(ticket: DecisionTicket)` returns the commit for `store` and `correct`: `{ commitId, parentId }`, written through [history](/docs/api/history). `drop` and `defer` write no commit and return `{ commitId: null }`. All four actions insert the audit row.
+
+`store` derives `fileId` from `title` when `fileId` is omitted: lowercase, spaces to hyphens, everything that is not a letter, number, or hyphen removed. If that id already exists in `HEAD`, `apply` throws `file_exists` instead of overwriting. Overwriting an existing file is `correct`, which has to name it in `supersedes`.
+
+`links` are checked the way [files](/docs/api/files) checks them, and a missing target is `broken_link` with nothing written. `aliases` are stored as given: the plugin is responsible for the words a later keyword search should hit, and the core does not invent them.
+
+## DecisionPlugin
+
+```ts
+type DecisionPlugin = {
+  decide(
+    input: DecisionInput,
+    ctx: { model?: LanguageModel; session: SessionDirective | null },
+  ): Promise<DecisionTicket>
+}
+```
+
+Any object with `decide` is a plugin. The core validates the returned ticket and does not trust the plugin's types at runtime. `DecisionPlugin` is exported as a type from the package root.
+
+## formulaDecisionPlugin
+
+```ts
+formulaDecisionPlugin(
+  rules: Array<{
+    test: (input: DecisionInput, session: SessionDirective | null) => boolean
+    ticket: DecisionTicket
+  }>,
+): DecisionPlugin
+```
+
+Rules run in order and the first match wins. If nothing matches, the plugin returns `{ action: "defer", reason: "no formula matched" }` rather than throwing. No model is called.
+
+```ts
+const decision = formulaDecisionPlugin([
+  {
+    test: (input) => /pasta|takeout/i.test(input.text),
+    ticket: {
+      action: "store", sector: "knowledge/preferences/", type: "preference", title: "Dining",
+      facts: ["Loves pasta and orders takeout on Fridays."], aliases: ["pasta", "takeout"],
+      reason: "stated a food preference",
+    },
+  },
+])
+```
+
+The `ticket` in a rule is a fixed value, not a function of the input. A rule whose ticket has to vary with the text is a plugin object with its own `decide`.
+
+## llmDecisionPlugin
+
+`llmDecisionPlugin()` takes no arguments. It calls `ctx.model`, the model from the call or from `createMemory`. If no model was passed, `decide` throws `model_required`. The prompt names the durable sectors and the kind of each, asks for one JSON object with the ticket keys, and states that the attached session is not a fact and that `sessions/` is not a sector it may file into. Output that is not an object is `invalid_ticket`. The plugin does not pick a provider.
+
+## Rejections
+
+| Ticket | Error |
+| --- | --- |
+| sector `sessions/`, or type `session` | `invalid_ticket` |
+| `type` that does not match the sector's kind | `invalid_ticket` |
+| no facts on `store` or `correct`, or `correct` without `supersedes` | `invalid_ticket` |
+| empty `reason` | `invalid_ticket` |
+| `supersedes` naming a file that is not in `HEAD` | `unknown_file` |
+| sector that is not durable | `unknown_sector` |
+| `store` with an id already in `HEAD` | `file_exists` |
+| a link with no target | `broken_link` |
+
+Session files are written only by [sessions](/docs/api/sessions). A ticket cannot file into `sessions/`, and a kind that does not match the path is invalid rather than guessed. The codes are listed in [errors](/docs/api/errors).

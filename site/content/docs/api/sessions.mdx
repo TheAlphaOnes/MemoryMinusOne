@@ -1,0 +1,76 @@
+---
+title: sessions
+description: Open a conversation, compact it into a recap, and read that recap back.
+---
+
+A session is one conversation between the application and its agent. The library does not own the messages. It owns the compacted summary, which is a file under `sessions/` with kind `session` and `reliable: false`. See [sessions](/docs/concepts/sessions).
+
+The file is not a commit. `open` and `compact` do not move `HEAD`. Dreaming skips it, and `history.show` never returns it. The answering model still consumes the recap on the next turn, through the [context](/docs/api/context) packet.
+
+## open
+
+```ts
+open(input: { sessionId: string }): Promise<SessionRow>
+```
+
+`open` writes the empty session file and stamps `openedAt`. It writes no commit and no durable memory file. `sessionId` is the application's id; the library stores it and does not invent a second one. Opening an id that already exists returns the existing recap and writes nothing.
+
+`SessionRow` is declared in `src/port/index.ts` and is not exported from the package root.
+
+## compact
+
+```ts
+compact(input: {
+  sessionId: string
+  messages: ChatMessage[]
+  model?: LanguageModel
+}): Promise<SessionRow>
+```
+
+`messages` is the slice the application wants summarized. The library does not fetch messages from anywhere. If the application sends the whole chat, the recap covers the whole chat. If it sends the tail since the last compact, the recap covers that tail, and the previous recap is replaced rather than merged.
+
+`model` falls back to `models.language` from [createMemory](/docs/api/create-memory). With no model, `compact` throws `model_required` and stores nothing.
+
+The model returns JSON with four string arrays: `anchors`, `openLoops`, `identifiers`, `completed`. Output that does not parse is `invalid_recap`, and the previous recap stays. `identifiers` are kept verbatim.
+
+`compact` is still not a commit. It does not insert into `HEAD`, does not call [decisions](/docs/api/decisions), does not call [dream](/docs/api/dream), and does not update the one-pager. It returns the same value `read` returns.
+
+Calling `compact` for a session that was never opened opens it first. A forgotten `open` is not an error.
+
+The public call takes `sessionId`, `messages`, and `model`. The module also accepts `fromMessageId` and `toMessageId`; the handle does not pass them, so they are derived from the ids on the messages.
+
+## read
+
+```ts
+read(sessionId: string): Promise<SessionRow>
+```
+
+`read` returns the recap, or a typed empty when there is none. A session that was opened but not compacted is that empty recap plus `openedAt`. A session that was never opened is empty too, not `unknown_session`. The empty value has `openedAt` and `writtenAt` null, the four arrays empty, and no `fromMessageId` or `toMessageId`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `sessionId` | `string` | The application's conversation id. It is also the file id under `sessions/`. |
+| `openedAt` | `string \| null` | When `open` ran. |
+| `writtenAt` | `string \| null` | When the latest `compact` finished. `null` until then. |
+| `fromMessageId`, `toMessageId` | `string \| null` | The range the application labeled, if it passed ids. |
+| `anchors` | `string[]` | The few facts the rest of the chat hangs off. |
+| `openLoops` | `string[]` | Things the conversation left unfinished. |
+| `identifiers` | `string[]` | Exact strings kept verbatim: ids, dates, names, amounts. |
+| `completed` | `string[]` | Work the conversation finished. |
+
+## ChatMessage
+
+```ts
+type ChatMessage = { id?: string; role: string; content: string }
+```
+
+`ChatMessage` is declared in `src/sessions/index.ts` and is not exported from the package root.
+
+## What a session file is not
+
+- It is not in `history.show`. Recaps are not versioned. The application keeps an old recap if it needs one.
+- It is not read by [dream](/docs/api/dream). A dream does not move, shorten, or generalize a recap.
+- It is not a source for the one-pager. [profile](/docs/api/profile) `refresh` skips `sessions/`.
+- It is not reliable. [search](/docs/api/search) may hit it, and every hit carries `section: "sessions/"` and `reliable: false`.
+
+Promoting a line out of a recap into a reliable file is a separate call: `decisions.decide` with `source: "session"`, then `apply`. The recap is passed to the plugin as a directive, not copied into the ticket.
