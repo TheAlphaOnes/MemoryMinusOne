@@ -11,8 +11,8 @@ Closed over the user id from `memory.for`. None of them takes a user id argument
 | Tool | Calls | Input | Returns |
 | --- | --- | --- | --- |
 | `list` | [files](files.md) `list` | Optional path | Names and ids under that path |
-| `read` | [files](files.md) `read` | File id | Path, kind, aliases, markdown |
-| `grep` | [search](search.md) `lexical` | Query, optional limit | Ranked file ids and the tier that matched. Not embeddings. |
+| `read` | [files](files.md) `read` | File id | Path, kind, aliases, `reliable`, markdown |
+| `grep` | [search](search.md) `lexical` | Query, optional limit | Hits with file id, section, kind, `reliable`, and the tier that matched. Not embeddings. |
 | `log` | [versioning](versioning.md) `log` | Optional limit | Commit id, actor, message, time, file ids. Not bodies. |
 | `show` | [versioning](versioning.md) `show` | Commit id, optional file id | The file or the commit's files, as markdown |
 | `diff` | [versioning](versioning.md) `diff` | Commit id | Before and after for each touched file |

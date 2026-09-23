@@ -25,8 +25,8 @@ await user.dream({
 | Mode | Reads | May do |
 | --- | --- | --- |
 | `light` | Commits since the previous dream, the files those commits touched, and the current one-pager | `shorten`, `redact`, and a `move` when a fact is obviously in the wrong sector |
-| `standard` | The current tree (`HEAD` of every file) | Everything in `light`, plus `generalize` and `correct` |
-| `deep` | The current tree, and parent revisions of files it is about to change | Everything in `standard`, plus `drop` of a file whose fact has expired, and a weekly rollup from daily timeline files |
+| `standard` | The current reliable tree (`HEAD`). `sessions/` is not included. | Everything in `light`, plus `generalize` and `correct` |
+| `deep` | The reliable tree, and parent revisions of files it is about to change. Still not `sessions/`. | Everything in `standard`, plus `drop` of a file whose fact has expired, and a weekly rollup from daily timeline files |
 
 A mode does not do the work of a heavier mode "a little". `light` does not generalize. A caller who wants generalization asks for `standard`. This is so the cost of the call is predictable.
 
@@ -74,6 +74,7 @@ Each operation that passes validation becomes one commit, actor `dream`, message
 - Invent a sector.
 - Write a fact into `HEAD` without a commit.
 - See another user's tree.
+- Read or edit `sessions/`. Those files are unreliable conversation state. A dream does not move, shorten, or generalize them.
 
 The prompt includes the mode, the operations that mode allows, the sectors, and the files the mode is allowed to read. It does not include the system prompt of the application's agent.
 

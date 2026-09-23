@@ -33,6 +33,9 @@ The kinds on Instinct's records were `preference`, `person`, `organization`, and
 | `timeline/weekly/` | `timeline` |
 | `workstreams/active/` | `workstream` |
 | `workstreams/completed/` | `workstream` |
+| `sessions/` | `session` |
+
+`session` is the unreliable kind. A session file is a compacted conversation, not a fact. It is visible in this filesystem so search and `list` can see which section it is in. It is not in `mmo_head` and it has no commit history. [sessions](sessions.md) is the only writer. A decision ticket that names `sessions/` or `session` is rejected.
 
 A ticket whose kind does not match the path is invalid. A person is not filed under `knowledge/preferences/`. Moving a fact between files can change which file holds it without changing this table. Moving a whole file between `workstreams/active/` and `workstreams/completed/` keeps kind `workstream` and changes the path. That move is a commit.
 
@@ -64,19 +67,20 @@ A link is a file id, not a path. Paths change when a workstream completes. Ids d
 
 Links are one direction. If dining links to maya, maya does not automatically link back. A dream may add the reverse link as its own edit. The graph is whatever the commits stored.
 
-## What is not a file
+## What is not a reliable file
+
+A session summary is a file, under `sessions/`, and it is the one kind with `reliable: false`. It is listed and readable here. It is not versioned, and dreaming does not treat it as a fact. See [sessions](sessions.md).
 
 These are easy to put in the tree and wrong to put there.
 
 | Thing | Where it actually lives | Why |
 | --- | --- | --- |
-| Session recap | [sessions](sessions.md) | A recap is untrusted conversation state. It is not a fact. |
-| One-pager | [profile](profile.md) | It is a cache derived from the files. Putting it in the tree would let a dream edit the summary of the dream. |
+| One-pager | [profile](profile.md) | It is a cache derived from the reliable files. Putting it in the tree would let a dream edit the summary of the dream. |
 | Identity | [users](users.md) | The application sets it. It is not a memory. |
 | Todo | [todos](todos.md) | The context image treats the list as its own block, with bodies loaded separately. |
 | An old revision | [versioning](versioning.md) | `files.read` is `HEAD` only. The old text is `history.show`. |
 
-A dream that wants a durable fact out of a recap files a decision ticket. The recap row stays a recap.
+A dream that wants a durable fact out of a session file does not take it. The application sends that text through a decision ticket. The session file stays unreliable.
 
 ## Public operations
 
@@ -87,9 +91,11 @@ await user.files.read(id)
 
 `list` with no path returns the sector directories and the files at the top of each. `list("knowledge/preferences")` returns the files in that sector. `list` does not recurse through history.
 
-`read` returns the current revision as markdown, plus path, kind, and aliases. It fails with `unknown_file` when the id is not in this user's `HEAD`. An id that exists only in an old commit is not readable here. That read is `history.show`.
+`read` returns markdown, plus path, kind, aliases, and `reliable`. For a durable file, `reliable` is true and the body is the current revision. It fails with `unknown_file` when the id is not in this user's `HEAD` and is not a session file. An id that exists only in an old commit is not readable here. That read is `history.show`.
 
-There is no `files.write`. Creating and replacing go through `decisions.apply` or a dream, both of which call versioning.
+`read` of a session id returns the recap with `reliable: false`. That read does not consult `HEAD`.
+
+There is no `files.write`. Creating and replacing a durable file goes through `decisions.apply` or a dream, both of which call versioning. Creating a session file is `sessions.open`.
 
 ## How it connects
 
@@ -101,7 +107,8 @@ There is no `files.write`. Creating and replacing go through `decisions.apply` o
 
 ## Invariants
 
-- `files.read` and `history.show` of the latest commit return the same facts for that id.
+- For a reliable file, `files.read` and `history.show` of the latest commit return the same facts.
+- A session file never appears in `history.show`. `reliable` on it is false.
 - A file id in `HEAD` has exactly one current revision.
 - Aliases are not unique. Two files may both alias `food`. Ranking then decides. See [search](search.md).
 - Facts are ordered. Reordering is a new revision, not an invisible update.

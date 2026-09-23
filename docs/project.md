@@ -17,13 +17,14 @@ Each system below is one module. It does the job in its file and does not reach 
 | Versioning | [systems/versioning.md](systems/versioning.md) | Commits, `log`, `show`, `diff`. Git's words, not git. |
 | Decision | [systems/decision.md](systems/decision.md) | The plugin that returns a ticket, and `apply`, which is the only way new text becomes a commit. |
 | Dreaming | [systems/dreaming.md](systems/dreaming.md) | The consolidation pass. Application-triggered. Modes `light`, `standard`, `deep`. |
-| Sessions | [systems/sessions.md](systems/sessions.md) | The compaction recap of one conversation. Not a memory file. |
+| Sessions | [systems/sessions.md](systems/sessions.md) | The unreliable `sessions/` file. The developer opens a chat and, later, compacts it. |
 | Profile | [systems/profile.md](systems/profile.md) | Identity, which the application sets, and the one-pager, which is a generated cache. |
 | Todos | [systems/todos.md](systems/todos.md) | The task index. Bodies stay behind a read. Dreaming does not touch them. |
 | Search | [systems/search.md](systems/search.md) | Lexical, embedding, and combined. Three functions. No vector index. |
 | Tools | [systems/tools.md](systems/tools.md) | The eight read-only AI SDK tools. |
 | Context | [systems/context.md](systems/context.md) | The five-block packet for the start of a turn. |
 | A turn | [systems/turn.md](systems/turn.md) | Who calls what, and who is allowed to write. |
+| Utilities | [systems/utilities.md](systems/utilities.md) | Shared pure helpers. No database and no model. Internal to the package. |
 
 ## The boundary
 

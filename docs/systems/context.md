@@ -42,7 +42,7 @@ type ContextPacket = {
 | Identity | [users](users.md) via [profile](profile.md) `get` | The application has not set the fields. Nulls, not omitted keys. |
 | One-pager | [profile](profile.md) | No `refresh` has succeeded. Sections null, `generatedAt` null. |
 | Todos | [todos](todos.md) `list` | No todos. An empty array. Bodies are not included. |
-| Recap | [sessions](sessions.md) `read` | This session has never been compacted. Empty arrays, `writtenAt` null. |
+| Recap | [sessions](sessions.md) `read` | This session has never been compacted. Empty arrays, `writtenAt` null. The block is the unreliable session file, consumed on this turn. |
 | Session id | The argument | Never empty. The call requires it. |
 
 Empty blocks are present. The application renders them or skips them. We do not drop a block because it is empty, and we do not fill it with a placeholder sentence. A placeholder would be a fact the model might repeat.

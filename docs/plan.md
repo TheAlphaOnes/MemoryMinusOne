@@ -7,22 +7,22 @@ Nothing in this file is implemented yet. `0.0.0` is the empty package.
 ## Decisions that stay fixed
 
 - One package, no framework code in it. Next.js and Nuxt adapters are out of this plan.
-- The caller passes a Drizzle instance. Modules depend on a database port. Only the Drizzle adapter imports Drizzle.
-- Every table, index, and enum starts with `mmo_`. `ensureMemoryTables` creates missing `mmo_` tables and never touches anything else.
-- Postgres is the first dialect. A second dialect is a new adapter.
+- The caller passes a Drizzle instance for the database they already use. Modules depend on a database port. Only the Drizzle adapter imports Drizzle. Postgres is the first adapter. Another dialect is another adapter. An unsupported dialect fails with `unsupported_dialect` and writes nothing.
+- Every table, index, and enum starts with `mmo_`. `inspectMemoryTables` reports what is missing and writes nothing. `ensureMemoryTables` creates missing `mmo_` tables and never touches anything else.
 - Models and embeddings enter only as AI SDK models the caller passes. No provider SDK in this repo.
 - Every stored operation takes a user id. No default user. No cross-user query.
-- The answering agent gets read tools only. Writes happen in `decide` + `apply`, in `dream`, in `sessions.compact`, or in a direct developer call.
+- The answering agent gets read tools only. Writes happen in `decide` + `apply`, in `dream`, in `sessions.open` and `sessions.compact`, or in a direct developer call. `open` and `compact` write only the unreliable `sessions/` file.
 - Dreaming, compaction, and decision do not run on a timer inside the library.
 - Lexical search ships first and stays useful with no embedding model. Embeddings are a second channel. Combined search is a third function. No vector index in the first version.
 - History uses git's words. It does not use git. No branches, remotes, merge, rebase, or tags.
-- The default sectors are the ten paths in the Instinct tree image. See [systems/files.md](systems/files.md). We do not add `timeline/raw`, `timeline/hourly`, or `timeline/monthly` just because a README we could not see mentioned them.
+- The durable sectors are the ten paths in the Instinct tree image. `sessions/` is an eleventh, unreliable, and it is ours. See [systems/files.md](systems/files.md). We do not add `timeline/raw`, `timeline/hourly`, or `timeline/monthly` just because a README we could not see mentioned them.
 
 ## Modules
 
 Dependency direction is downward. A module may import the public surface of a module above it in this list. It may not import the other way, and it may not import past an `index.ts`.
 
 ```
+utilities                   pure helpers: markdown, ids, scores, ticket parsing. No database. No model.
 schema definitions          drizzle tables, prefix mmo_
 database port               the queries the modules are allowed to run
 users                       identity fields, user row
@@ -31,7 +31,7 @@ virtual files               HEAD of the tree, links, aliases, markdown view
 search / lexical            id, path, alias, body
 search / embedding          optional, AI SDK embedding model
 search / combine            both scores, or a typed error
-decision                    plugin contract, llm plugin, rule plugin, apply
+decision                    plugin contract, llm plugin, formula plugin, apply
 sessions                    compaction recaps
 todos                       index vs body
 profile                     one-pager cache and refresh
@@ -75,6 +75,7 @@ await user.decisions.apply(ticket)
 
 await user.dream({ mode: "light" | "standard" | "deep", model, refreshProfile })
 
+await user.sessions.open({ sessionId })
 await user.sessions.compact({ sessionId, messages, model })
 await user.sessions.read(sessionId)
 
@@ -91,7 +92,7 @@ const packet = await user.context.assemble({ sessionId })
 const tools = user.tools()                      // AI SDK tools, read-only
 ```
 
-`decide` does not write. `apply` does not call a model. `compact` does not write a memory file. `dream` does not run unless called. `combined` does not silently degrade to lexical when no embedding model was given.
+`decide` does not write. When it is given a session id, it attaches that session file as an untrusted directive. `apply` does not call a model, and it rejects a ticket aimed at `sessions/`. `open` and `compact` do not write a reliable file and do not write a commit. `dream` does not run unless called, and it does not read `sessions/`. `combined` does not silently degrade to lexical when no embedding model was given. Every search hit includes `section` and `reliable`.
 
 A language model or an embedding model can be passed on the call. `createMemory` may also take defaults so the caller does not repeat them. A default never invents a provider.
 
@@ -105,7 +106,7 @@ Owned by the schema module. Columns are settled in the phase that first needs th
 | `mmo_commit` | User, parent, actor, message, time |
 | `mmo_file_revision` | The file as of one commit: id, path, kind, aliases, facts, links |
 | `mmo_head` | User + file id → current revision |
-| `mmo_session_recap` | Session id, user, range, the four recap parts, written-at |
+| `mmo_session_recap` | The `sessions/` file: id, user, opened-at, range, the four recap parts, written-at. Not a revision. |
 | `mmo_todo` | User, title, body, owner, status |
 | `mmo_profile` | The one-pager sections and `generatedAt` |
 | `mmo_embedding` | File id, model id, vector. Unused until the embedding phase. |
@@ -125,7 +126,7 @@ Done when a consumer can import `createMemory` and the project fails to build if
 
 ### 2. Users and tables
 
-`mmo_user`, `ensureMemoryTables`, `users.create`, `users.get`, `for(userId)`. Calling `for` with an unknown user fails with a typed error. A test runs `ensureMemoryTables` against a database that already has an unrelated table and checks that the unrelated table is still there, untouched.
+`mmo_user`, `inspectMemoryTables`, `ensureMemoryTables`, `users.create`, `users.get`, `for(userId)`. Calling `for` with an unknown user fails with a typed error. A test runs `inspect` and `ensure` against a database that already has an unrelated table and checks that the unrelated table is still there, untouched. `inspect` itself writes nothing.
 
 ### 3. Virtual files and history
 
@@ -144,19 +145,21 @@ The query image is the test list.
 
 An extra character on a stored name is not given a special fuzzy mode in this phase. If it matches, it matches because a token still matched. We do not add edit-distance search to imitate one row of the image.
 
+Every hit includes `section`, `kind`, and `reliable`. A `sessions/` hit is `reliable: false` and ranks below a reliable hit at the same tier.
+
 ### 5. Read tools
 
 The eight tools in [systems/tools.md](systems/tools.md), built with the AI SDK `tool` helper, closed over one user id. A test calls each tool's `execute` without a model and checks it cannot write. `grep` calls lexical search. `log`, `show`, and `diff` call versioning.
 
 ### 6. Decision
 
-The ticket type, validation, the rule plugin, and the LLM plugin. `apply` of `store` and `correct` makes one commit. `apply` of `drop` and `defer` makes none. A ticket whose sector is not a known path fails validation. The LLM plugin test uses a fake model that returns a fixed ticket, so the test does not call a provider.
+The ticket type, validation, the formula plugin, and the LLM plugin. `apply` of `store` and `correct` makes one commit. `apply` of `drop` and `defer` makes none. A ticket whose sector is not a durable path fails validation, including `sessions/`. When `sessionId` is set, `decide` attaches that session file and does not copy it into the ticket. The LLM plugin test uses a fake model that returns a fixed ticket, so the test does not call a provider.
 
-A rule plugin is enough to file "the user said they like pasta" into `knowledge/preferences` without a model. That has to work before the LLM plugin is trusted.
+A formula plugin is enough to file "the user said they like pasta" into `knowledge/preferences` without a model. That has to work before the LLM plugin is trusted.
 
 ### 7. Sessions
 
-`compact` and `read`. The stored recap has anchors, open loops, exact identifiers, and completed work, plus the session id and the time it was written. Compaction does not insert into `mmo_head`. The test uses a fake model.
+`open`, `compact`, and `read`. `open` creates the empty `sessions/` file and no commit. The stored recap has anchors, open loops, exact identifiers, and completed work, plus the session id and the time it was written. Compaction does not insert into `mmo_head`. `files.list("sessions")` shows the file. `history.show` does not. The test uses a fake model.
 
 ### 8. Profile, todos, context
 

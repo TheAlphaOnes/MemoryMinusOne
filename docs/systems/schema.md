@@ -2,22 +2,25 @@
 
 Schema is the set of tables we add to a database the application already has, and the port the rest of the library uses to touch them. It is separate so that no memory behavior imports Drizzle, and so that creating our tables cannot touch theirs.
 
+The caller passes the Drizzle instance they already have. Any database Drizzle supports is the promise. Postgres is the first adapter we implement and test. A second dialect is a second adapter behind the same port, not a rewrite of the modules. An instance we do not have an adapter for yet fails with `unsupported_dialect` and creates nothing.
+
 ## The prefix
 
 Every table, index, and enum starts with `mmo_`. The prefix is the whole isolation strategy. We do not use a separate database, a separate schema name, or a runtime check after the fact. If the name does not start with `mmo_`, it is not ours.
 
 ## What the application calls
 
-Two exports, and nothing that runs on import.
+Three exports, and nothing that runs on import.
 
 - The table objects, so the application can read the exact shape.
-- `ensureMemoryTables(db)`, which creates any missing `mmo_` table.
+- `inspectMemoryTables(db)`, which reports which `mmo_` tables are present and which are missing. It writes nothing.
+- `ensureMemoryTables(db)`, which creates any missing `mmo_` table and then stops.
 
-`ensureMemoryTables` does not drop, rename, truncate, or alter a table whose name does not start with `mmo_`. It does not take a Drizzle Kit config. It does not migrate the application's database. Constructing `createMemory` does not create tables. The application calls `ensureMemoryTables` when it is ready.
+`inspect` is how the application looks before it generates anything. `ensure` is the only writer. Neither one drops, renames, truncates, or alters a table whose name does not start with `mmo_`. Neither takes a Drizzle Kit config, and neither migrates the application's database. Constructing `createMemory` does not create tables. The application calls `inspect`, then `ensure`, when it is ready. That is the whole management surface, so generating our tables cannot sweep theirs.
 
 A required test: run `ensureMemoryTables` on a database that already contains a table not named `mmo_*`, then read that table back. It is still there, with its rows.
 
-Postgres is the dialect the first adapter implements. Another dialect is a new adapter behind the same port. It is not a branch inside every query.
+The adapter is chosen from the Drizzle instance. Queries do not branch on dialect inside a memory module.
 
 ## The port
 
@@ -35,7 +38,7 @@ Columns are settled in the phase that first writes the table. The responsibiliti
 | `mmo_commit` | User, parent, actor, message, time | [versioning](versioning.md) | No |
 | `mmo_file_revision` | File as of one commit: id, path, kind, aliases, facts, links | [versioning](versioning.md) | No |
 | `mmo_head` | User + file id → current revision | [versioning](versioning.md) | Yes. This pointer is the current tree. |
-| `mmo_session_recap` | Session, user, message range, four recap parts, written-at | [sessions](sessions.md) | A new compact replaces the recap for that session. Old recaps are not history. |
+| `mmo_session_recap` | Session, user, opened-at, message range, four recap parts, written-at. This is the `sessions/` file. It is not a revision. | [sessions](sessions.md) | `open` inserts the empty row. A later compact replaces the recap fields. |
 | `mmo_todo` | User, title, body, owner, status, times | [todos](todos.md) | Yes, status and body |
 | `mmo_profile` | Three one-pager sections, `generatedAt` | [profile](profile.md) | Yes. It is a cache. |
 | `mmo_embedding` | User, file id, model id, vector | [search](search.md) | Yes, when `HEAD` for that file changes |
