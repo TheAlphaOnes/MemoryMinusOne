@@ -66,39 +66,20 @@ The answering agent receives the context packet and the read tools. It does not 
 
 None of the side effects start because a message arrived. The application calls them, or it does not.
 
-```
-application                              library
-───────────                              ───────
+| When | You call | The library does |
+| --- | --- | --- |
+| Setup, once | `users.create` | Creates the user row. |
+| Setup, once | `profile.setIdentity` | Sets name, timezone, and email. |
+| A chat starts | `sessions.open(session)` | Writes an empty file under `sessions/`, reliable false, no commit. |
+| Every turn | `context.assemble(session)` | Returns identity, the one-pager, the todo index, the session directive, and the session id. |
+| Every turn | `tools()` | Returns the eight read-only tools. |
+| The chat should be folded | `sessions.compact(session, messages)` | Fills that same session file. Still not a commit. |
+| A turn is worth keeping | `decisions.decide(text, session)` | Returns a ticket. The session file is attached as an untrusted directive. |
+| A turn is worth keeping | `decisions.apply(ticket)` | One commit, or nothing if the ticket says drop or defer. A ticket cannot write into `sessions/`. |
+| You want to consolidate | `dream({ mode })` | Commits: shorten, move, and redact, plus generalize and correct in `standard`, and drop and rollup in `deep`. |
+| You want the one-pager caught up | `profile.refresh()` | Replaces the cache. |
 
-create the user, once                    users.create
-set name, timezone, email                profile.setIdentity
-
-when a chat starts
-  sessions.open(session)           ──►   an empty file under sessions/, reliable false, no commit
-
-on a turn
-  messages stay here
-  context.assemble(session)        ──►   identity, one-pager, todo index, the session directive, session id
-  tools()                          ──►   list, read, grep, log, show, diff, todo_list, todo_read
-  the answering model uses the packet and, when it needs more, the tools
-
-when the application decides the chat should be folded
-  sessions.compact(session, messages) ─► fills that same session file. Still not a commit.
-
-when the application decides a turn is worth keeping
-  decisions.decide(text, session)  ──►   a ticket. The session file is attached as an untrusted directive.
-  decisions.apply(ticket)          ──►   one commit, or nothing if the ticket says drop or defer
-                                           a ticket cannot write into sessions/
-
-when the application decides to consolidate
-  dream({ mode })                  ──►   commits: shorten, move, redact
-                                           and, in standard, generalize and correct
-                                           and, in deep, drop and rollup
-
-when the application wants the one-pager caught up
-  profile.refresh()                ──►   replaces the cache
-  or dream({ refreshProfile: true })
-```
+The conversation itself never leaves your application. The answering model receives the packet and, when it needs more, the tools.
 
 ## Ordering that matters
 
