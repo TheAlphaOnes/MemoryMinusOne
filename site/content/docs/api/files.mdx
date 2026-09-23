@@ -94,6 +94,23 @@ from the field beside the markdown.
 | `workstreams/completed/` | `workstream` |
 | `sessions/` | `session` |
 
+## Exported sector constants
+
+The sector set is exported, so you can validate a ticket before you build it.
+
+```ts
+import { durableSectors, sessionSector } from 'memory-minus-one';
+```
+
+| Export | Type | Meaning |
+| --- | --- | --- |
+| `durableSectors` | `Record<string, Kind>` | The ten durable sectors, each mapped to the kind filed there. |
+| `sessionSector` | `"sessions/"` | The one sector whose files are unreliable. |
+
+`durableSectors` is the table above as data. A ticket that names a sector outside it fails with
+`unknown_sector`, and a ticket that names `sessionSector` is rejected outright. See
+[decisions](/docs/api/decisions).
+
 ## What is not here
 
 There is no `files.write`. Creating and replacing a durable file goes through `decisions.apply` or a
