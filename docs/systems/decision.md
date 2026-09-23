@@ -33,6 +33,8 @@ type DecisionInput = {
 
 `text` is the material to judge. For a turn, that is the turn, or the slice the application cares about. We do not read the application's message store. If we were not given it, it is not an input.
 
+When `sessionId` is set, `decide` loads that session file and passes it to the plugin as `session`. The plugin consumes it while judging. It is a directive, not a fact: `reliable` is false, and the core does not copy the recap into the ticket. A plugin that stores a sentence has to put that sentence in `facts` because the new text supports it, not because the recap said it. If the session was never opened and never compacted, `session` is null.
+
 `source` tells the plugin where the text came from. It does not change validation.
 
 `occurredAt` is when the thing happened, if the application knows. The plugin may put that date into a fact. We do not default it to "now" inside the fact text, because a backfilled conversation would be misdated.
@@ -65,7 +67,7 @@ type DecisionTicket = {
 | `drop` | nothing else | No commit. The ticket row records the drop. |
 | `defer` | nothing else | No commit. The application may ask again later. We do not keep a queue. |
 
-`sector` is one of the ten paths in [files](files.md). Anything else is `unknown_sector`. `type` must be the kind that path allows. A mismatch is `invalid_ticket`, not a guess.
+`sector` is a durable path from [files](files.md). `sessions/` is not one of them. A ticket with sector `sessions/` or type `session` is `invalid_ticket`. Session files are written only by [sessions](sessions.md). Anything else unknown is `unknown_sector`. `type` must be the kind that path allows. A mismatch is `invalid_ticket`, not a guess.
 
 If `fileId` is omitted on `store`, `apply` derives it from `title`: lowercase, spaces to hyphens, strip anything that is not a letter, number, or hyphen. If that id already exists, `apply` fails with `file_exists` rather than overwriting. Overwriting an existing id is `correct`, which has to name it.
 
@@ -85,11 +87,11 @@ The core calls `plugin.decide` and then validates. It does not trust the plugin'
 
 Two plugins ship with the library.
 
-**Rule plugin.** The application passes ordered predicates. The first predicate that matches returns its ticket. No model. This is the path that files "I love pasta" into `knowledge/preferences` in tests without a network call. A rule plugin that falls off the end returns `defer` with a reason, not a throw.
+**Formula plugin.** No model. The developer supplies a formula: a function from the input and the attached session to a ticket, or a list of predicates the built-in runs in order. The first match wins. This is the path that files "I love pasta" into `knowledge/preferences` in tests without a network call. If nothing matches, the plugin returns `defer` with a reason, not a throw. Categorizing without an LLM is a normal choice, not a fallback.
 
-**LLM plugin.** Uses the AI SDK language model passed on the call, or the default passed to `createMemory`. The prompt asks for a ticket in the shape above and names the ten sectors and the kind of each. If no model was passed, `decide` throws `model_required`. The plugin does not pick a provider.
+**LLM plugin.** Uses the AI SDK language model passed on the call, or the default passed to `createMemory`. The prompt asks for a ticket in the shape above and names the durable sectors and the kind of each. It tells the model that the attached session is not reliable and that `sessions/` is not a sector it may file into. If no model was passed, `decide` throws `model_required`. The plugin does not pick a provider.
 
-Any object with `decide` is a plugin. The core does not special-case the two built-ins past "they implement the type". A third plugin can call a formula, a classifier, or a different prompting scheme. It still cannot write.
+Any object with `decide` is a plugin. The core does not special-case the two built-ins past "they implement the type". A third plugin can call a classifier or a different prompting scheme. It still cannot write, and it still receives and returns the same shapes.
 
 `createMemory({ decision })` sets the default plugin. `decide` uses it. There is no default plugin that stores everything. If none was set and none was passed, `decide` throws `plugin_required`. Storing by default would make the judgment step decorative.
 

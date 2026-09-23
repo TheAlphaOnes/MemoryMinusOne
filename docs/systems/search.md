@@ -87,14 +87,36 @@ Lexical score is `1` at tier 0, `0.75` at tier 1, `0.5` at tier 2, `0.25` at tie
 
 A file missed by both is absent. A file hit by one is present, scored with a zero from the other. That is how `pasta` still wins when embeddings are lukewarm, and how `Italian noodles` can surface when lexical is zero, as long as the embedding score carries it.
 
-The result lists the file id, the combined score, and the two raw scores. The raw scores are how a caller sees which channel fired. Tools that only need lexical do not call `combined`.
+## What a hit contains
+
+Lexical, embedding, and combined all return this. The section is not optional. It is how a caller knows which part of the filesystem the memory came from.
+
+```ts
+type SearchHit = {
+  fileId: string
+  section: string
+  kind: string
+  reliable: boolean
+  score: number
+  lexical?: number
+  embedding?: number
+}
+```
+
+`section` is the filesystem path the file lives under, such as `knowledge/preferences/` or `sessions/`. The caller can group or filter by it. A hit without a section is a bug. `reliable` is false only for kind `session`.
+
+A reliable hit outranks an unreliable hit at the same tier. A session file can match, and it stays in the `sessions/` section, flagged. It does not sit above a durable alias hit just because the chat mentioned the same word.
+
+`includeUnreliable` defaults to true, so the session section is part of search. Passing false drops `reliable: false` hits. The flag on the remaining hits is still returned.
+
+The combined result also includes the two raw scores, so the caller can see which channel fired. Tools that only need lexical do not call `combined`. Lexical hits still carry `section`, `kind`, and `reliable`.
 
 ## What search refuses
 
 - A query that is empty or only whitespace. `invalid_query`, no scan.
 - Another user's files in the candidate set.
 - Writing a commit from either channel.
-- Treating a todo, a recap, or the one-pager as a hit.
+- Treating a todo or the one-pager as a hit. Those are not files in the tree. A session file is a hit, in its own section, and it is marked unreliable.
 
 ## How it connects
 
@@ -109,3 +131,4 @@ The result lists the file id, the combined score, and the two raw scores. The ra
 - `search.embedding` and `search.combined` throw `embedding_required` rather than degrading.
 - A lexical test for `pazta` and for `Italian noodles I enjoy` asserts an empty result on the reported dining file.
 - Search results never include a file id that `files.read` would reject.
+- Every hit includes `section` and `reliable`. A `session` hit has `section` `sessions/` and `reliable: false`.

@@ -39,7 +39,7 @@ await user.profile.refresh({ model })
 
 `get` returns identity and the one-pager. If no refresh has run, the three sections are empty and `generatedAt` is absent. `get` does not call a model and does not invent a paragraph.
 
-`refresh` reads `HEAD` through [files](files.md), calls the language model, and replaces `mmo_profile`. It does not write a commit. Replacing a cache is not a memory edit. The previous prose is gone. The files it was derived from are still in the tree and in history.
+`refresh` reads the reliable `HEAD` through [files](files.md). It skips `sessions/`. A chat summary is not a source for the one-pager. It then calls the language model and replaces `mmo_profile`. It does not write a commit. Replacing a cache is not a memory edit. The previous prose is gone. The files it was derived from are still in the tree and in history.
 
 No model, `model_required`, cache unchanged.
 
