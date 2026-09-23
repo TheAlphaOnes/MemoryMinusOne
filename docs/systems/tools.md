@@ -1,0 +1,72 @@
+# Tools
+
+Tools are the AI SDK objects the answering agent uses to look at one user's memory. They are read-only. The agent is not the writer. Decision, dreaming, compaction, and the application's own calls are the writers. See [instinct](instinct.md).
+
+They are separate so the model boundary stays a thin list of functions over the other systems, and so a write cannot arrive disguised as a tool.
+
+## The set `user.tools()` returns
+
+Closed over the user id from `memory.for`. None of them takes a user id argument. A model that tries to pass one is ignored. There is no tool that accepts a different user.
+
+| Tool | Calls | Input | Returns |
+| --- | --- | --- | --- |
+| `list` | [files](files.md) `list` | Optional path | Names and ids under that path |
+| `read` | [files](files.md) `read` | File id | Path, kind, aliases, markdown |
+| `grep` | [search](search.md) `lexical` | Query, optional limit | Ranked file ids and the tier that matched. Not embeddings. |
+| `log` | [versioning](versioning.md) `log` | Optional limit | Commit id, actor, message, time, file ids. Not bodies. |
+| `show` | [versioning](versioning.md) `show` | Commit id, optional file id | The file or the commit's files, as markdown |
+| `diff` | [versioning](versioning.md) `diff` | Commit id | Before and after for each touched file |
+| `todo_list` | [todos](todos.md) `list` | None | Id, owner, title, status. No bodies. |
+| `todo_read` | [todos](todos.md) `read` | Todo id | Body and timestamps |
+
+`grep` is lexical on purpose. The probe image is a keyword search. `search.embedding` and `search.combined` stay application calls. The application can wrap them in its own tools and add those to the model's tool set. `user.tools()` does not include them, so a deployment with no embedding model still has an honest tool list.
+
+## What is not in the set
+
+| Not included | Why |
+| --- | --- |
+| A write, an apply, or a commit | The agent does not edit memory. |
+| `decide` | Judgment is not a tool the answering model runs on itself in the default harness. The application calls it. |
+| `dream` | A dream is expensive and the application chooses the mode. |
+| `sessions.compact` | Compaction is an application call. See [sessions](sessions.md). |
+| `profile.refresh` or `setIdentity` | Identity is the application's. The one-pager is a cache the application refreshes. |
+| `todos.add`, `todos.complete` | Default tools do not write the list. The application mounts writers if it wants them. |
+| A shell | There is no disk tree and no git binary. `log`, `show`, and `diff` are the git-shaped tools. |
+| `search.embedding`, `search.combined` | Optional channels. Not part of the default Instinct-shaped set. |
+
+A test that takes `user.tools()`, inspects each tool's execute, and finds a call that changes `mmo_head`, `mmo_todo`, `mmo_profile`, or `mmo_session_recap` is a failed test.
+
+## Shape
+
+Each tool is built with the AI SDK `tool` helper: a description, a Zod input schema, and `execute`. Descriptions say what the tool reads and name the sector paths, so the model can `list` without a separate manual. Descriptions do not say the tool can fix or store memory.
+
+`execute` returns JSON-serializable data. It does not return a class instance. Errors from the underlying module are caught and returned as `{ error: code }` rather than thrown, so a missing file is a tool result the model can read. The codes are the same codes the modules throw: `unknown_file`, `unknown_commit`, `unknown_todo`, `invalid_query`.
+
+`grep` with an empty query returns `invalid_query`. It does not list the whole tree. `list` is how the model lists.
+
+## How the application mounts them
+
+```ts
+const tools = user.tools()
+
+await streamText({
+  model,          // the application's answering model, not ours
+  tools,
+  messages,
+})
+```
+
+The library does not call `streamText` or `generateText`. It does not see the conversation. Mounting the tools is the application's harness. The context packet is mounted separately, as system text the application assembles. See [context](context.md). Tools do not inject the packet, and the packet does not call tools.
+
+## How it connects
+
+Tools call [files](files.md), [search](search.md) lexical, [versioning](versioning.md) reads, and [todos](todos.md) reads. They do not call [decision](decision.md), [dreaming](dreaming.md), [sessions](sessions.md), or [profile](profile.md).
+
+The model reaches an old fact with `log` and then `show`. That is the "only if it looks" path from the Instinct notes. We do not put old revisions into `grep`.
+
+## Invariants
+
+- `user.tools()` returns the same eight names every time.
+- Every execute uses the user id the handle was built with.
+- No execute takes a model argument.
+- No execute writes.

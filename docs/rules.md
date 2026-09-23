@@ -46,7 +46,7 @@ A convenience that hides one of those steps is not added. The caller can sequenc
 
 Input and output types live next to the function. Tickets, modes, sectors, and actors are unions, not unchecked strings, at the boundary. Inside a plugin the model output is parsed into that union or rejected. A plugin cannot return a sector the core does not know.
 
-Errors are typed values with a `code`. Callers should not have to read `message` to know what happened. Codes we already know we need: `unknown_user`, `unknown_file`, `unknown_sector`, `broken_link`, `model_required`, `invalid_ticket`, `embedding_required`.
+Errors are typed values with a `code`. Callers should not have to read `message` to know what happened. Codes we already know we need: `unknown_user`, `user_exists`, `unknown_file`, `unknown_commit`, `unknown_todo`, `unknown_sector`, `file_exists`, `broken_link`, `model_required`, `embedding_required`, `plugin_required`, `invalid_ticket`, `invalid_dream`, `invalid_recap`, `invalid_profile`, `invalid_todo`, `invalid_query`, `invalid_weights`.
 
 The default tools cannot write. A test that mounts the default tool set and finds a write is a failed test.
 

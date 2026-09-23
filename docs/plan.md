@@ -1,6 +1,6 @@
 # Plan
 
-Build order for Memory Minus One. The behavior each phase is aiming at is described in [project.md](project.md). The way the code is written is [rules.md](rules.md).
+Build order for Memory Minus One. The behavior each phase is aiming at is described in the system files linked from [project.md](project.md). The way the code is written is [rules.md](rules.md).
 
 Nothing in this file is implemented yet. `0.0.0` is the empty package.
 
@@ -16,7 +16,7 @@ Nothing in this file is implemented yet. `0.0.0` is the empty package.
 - Dreaming, compaction, and decision do not run on a timer inside the library.
 - Lexical search ships first and stays useful with no embedding model. Embeddings are a second channel. Combined search is a third function. No vector index in the first version.
 - History uses git's words. It does not use git. No branches, remotes, merge, rebase, or tags.
-- The default sectors are the ten paths in the Instinct tree image. See [project.md](project.md). We do not add `timeline/raw`, `timeline/hourly`, or `timeline/monthly` just because a README we could not see mentioned them.
+- The default sectors are the ten paths in the Instinct tree image. See [systems/files.md](systems/files.md). We do not add `timeline/raw`, `timeline/hourly`, or `timeline/monthly` just because a README we could not see mentioned them.
 
 ## Modules
 
@@ -146,7 +146,7 @@ An extra character on a stored name is not given a special fuzzy mode in this ph
 
 ### 5. Read tools
 
-The eight tools in [project.md](project.md), built with the AI SDK `tool` helper, closed over one user id. A test calls each tool's `execute` without a model and checks it cannot write. `grep` calls lexical search. `log`, `show`, and `diff` call versioning.
+The eight tools in [systems/tools.md](systems/tools.md), built with the AI SDK `tool` helper, closed over one user id. A test calls each tool's `execute` without a model and checks it cannot write. `grep` calls lexical search. `log`, `show`, and `diff` call versioning.
 
 ### 6. Decision
 
