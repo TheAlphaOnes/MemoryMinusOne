@@ -1,0 +1,10 @@
+export { ensureMemoryTables, inspectMemoryTables, memoryTableNames } from "./adapter/index.js";
+export { memoryTables } from "./adapter/tables.js";
+export { createMemory } from "./create-memory.js";
+export { formulaDecisionPlugin, llmDecisionPlugin } from "./decision/index.js";
+export { MemoryError, memoryCodes } from "./errors.js";
+export type { DecisionInput, DecisionPlugin, DecisionTicket, SessionDirective } from "./decision/index.js";
+export type { DreamMode } from "./dream/index.js";
+export type { MemoryCode } from "./errors.js";
+export type { EmbeddingModel, LanguageModel } from "./model.js";
+export { durableSectors, sessionSector } from "./utilities/index.js";

@@ -6,7 +6,17 @@ The shape of the files follows a public reconstruction of how Instinct stores me
 
 This package does not run a dream, compact a chat, or file a memory on its own. Your application calls those when it wants them.
 
-It is not published yet. `0.0.0` is a design and an empty package. The build order is [docs/plan.md](docs/plan.md).
+The library is implemented and not published. `pnpm test` runs the suite against an in-process Postgres. The build order it followed is [docs/plan.md](docs/plan.md).
+
+```ts
+import { createMemory, ensureMemoryTables } from "memory-minus-one";
+
+await ensureMemoryTables(db);
+const memory = createMemory({ db, models: { language, embedding } });
+const user = await memory.for(userId);
+```
+
+`db` is a Drizzle Postgres database. `language` and `embedding` are AI SDK models, and both are optional until a call needs them.
 
 ## What you will pass in
 

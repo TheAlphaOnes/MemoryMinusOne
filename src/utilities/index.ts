@@ -1,0 +1,169 @@
+import { MemoryError } from "../errors.js";
+
+export const durableSectors = {
+  "entities/people/": "person",
+  "entities/orgs/": "organization",
+  "knowledge/facts/": "fact",
+  "knowledge/preferences/": "preference",
+  "knowledge/decisions/": "decision",
+  "comms/phone/": "conversation",
+  "timeline/daily/": "timeline",
+  "timeline/weekly/": "timeline",
+  "workstreams/active/": "workstream",
+  "workstreams/completed/": "workstream",
+} as const;
+
+export const sessionSector = "sessions/";
+
+export type DurableSector = keyof typeof durableSectors;
+export type Kind = (typeof durableSectors)[DurableSector] | "session";
+export type Sector = DurableSector | typeof sessionSector;
+
+export function normalizeSector(path: string): string {
+  const trimmed = path.trim().replace(/^\/+|\/+$/g, "");
+  return trimmed.length === 0 ? "" : `${trimmed}/`;
+}
+
+export function kindForSector(sector: string): Kind | null {
+  const normalized = normalizeSector(sector) as Sector;
+  if (normalized === sessionSector) return "session";
+  return durableSectors[normalized as DurableSector] ?? null;
+}
+
+export function isDurableSector(sector: string): sector is DurableSector {
+  return normalizeSector(sector) in durableSectors;
+}
+
+export type FileBody = {
+  id: string;
+  kind: string;
+  aliases: string[];
+  facts: string[];
+  links: string[];
+};
+
+export function renderMarkdown(file: FileBody): string {
+  const facts = file.facts.map((fact) => `- ${fact}`).join("\n");
+  const links = file.links.map((id) => `- Related: [[${id}]]`).join("\n");
+  const body = [facts, links].filter((part) => part.length > 0).join("\n");
+  return `---\nid: ${file.id}\ntype: ${file.kind}\naliases: [${file.aliases.join(", ")}]\n---\n${body}${body.length > 0 ? "\n" : ""}`;
+}
+
+export function parseMarkdown(markdown: string): FileBody {
+  const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(markdown);
+  if (!match) throw new MemoryError("invalid_ticket", "markdown has no header");
+  const header = match[1] ?? "";
+  const body = match[2] ?? "";
+  const id = /^id:\s*(.+)$/m.exec(header)?.[1]?.trim();
+  const kind = /^type:\s*(.+)$/m.exec(header)?.[1]?.trim();
+  const aliasLine = /^aliases:\s*\[(.*)\]$/m.exec(header)?.[1] ?? "";
+  if (!id || !kind) throw new MemoryError("invalid_ticket", "markdown header is incomplete");
+  const aliases = aliasLine
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  const facts: string[] = [];
+  const links: string[] = [];
+  for (const line of body.split("\n")) {
+    if (!line.startsWith("- ")) continue;
+    const text = line.slice(2);
+    const link = /^Related:\s*\[\[(.+)\]\]$/.exec(text);
+    if (link?.[1]) links.push(link[1]);
+    else facts.push(text);
+  }
+  return { id, kind, aliases, facts, links };
+}
+
+export function slugId(title: string): string {
+  const id = title
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  if (id.length === 0) throw new MemoryError("invalid_ticket", "title did not yield an id");
+  return id;
+}
+
+export type Ranked = {
+  fileId: string;
+  section: string;
+  kind: string;
+  reliable: boolean;
+  aliases: string[];
+  factsText: string;
+  at: string;
+};
+
+export function lexicalTier(query: string, file: Ranked): number | null {
+  const q = query.trim().toLowerCase();
+  if (file.fileId.toLowerCase() === q) return 0;
+  if (file.aliases.some((alias) => alias.toLowerCase() === q)) return 1;
+  const segments = file.section.split("/").filter((part) => part.length > 0);
+  if (segments.some((segment) => segment.toLowerCase() === q)) return 2;
+  const tokens = q.split(/\s+/).filter((token) => token.length > 0);
+  const hay = file.factsText.toLowerCase();
+  if (tokens.length > 0 && tokens.every((token) => hay.includes(token))) return 3;
+  return null;
+}
+
+export function rankLexical(query: string, files: Ranked[], limit: number): Array<Ranked & { tier: number }> {
+  const q = query.trim();
+  if (q.length === 0) throw new MemoryError("invalid_query");
+  const hits = files.flatMap((file) => {
+    const tier = lexicalTier(q, file);
+    return tier === null ? [] : [{ ...file, tier }];
+  });
+  hits.sort((a, b) => {
+    if (a.tier !== b.tier) return a.tier - b.tier;
+    if (a.reliable !== b.reliable) return a.reliable ? -1 : 1;
+    const aAliases = a.aliases.filter((alias) => alias.toLowerCase() === q.toLowerCase()).length;
+    const bAliases = b.aliases.filter((alias) => alias.toLowerCase() === q.toLowerCase()).length;
+    if (aAliases !== bAliases) return bAliases - aAliases;
+    return b.at.localeCompare(a.at);
+  });
+  return hits.slice(0, limit);
+}
+
+export function cosine(left: number[], right: number[]): number {
+  const length = Math.min(left.length, right.length);
+  let dot = 0;
+  let leftNorm = 0;
+  let rightNorm = 0;
+  for (let index = 0; index < length; index += 1) {
+    const l = left[index] ?? 0;
+    const r = right[index] ?? 0;
+    dot += l * r;
+    leftNorm += l * l;
+    rightNorm += r * r;
+  }
+  if (leftNorm === 0 || rightNorm === 0) return 0;
+  return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
+}
+
+export function lexicalScore(tier: number | null): number {
+  if (tier === 0) return 1;
+  if (tier === 1) return 0.75;
+  if (tier === 2) return 0.5;
+  if (tier === 3) return 0.25;
+  return 0;
+}
+
+export function combineScores(lexical: number, embedding: number, weights: { lexical: number; embedding: number }): number {
+  if (weights.lexical < 0 || weights.embedding < 0 || (weights.lexical === 0 && weights.embedding === 0)) {
+    throw new MemoryError("invalid_weights");
+  }
+  return weights.lexical * lexical + weights.embedding * embedding;
+}
+
+export function readJson(text: string): unknown {
+  const trimmed = text.trim();
+  const startObject = trimmed.indexOf("{");
+  const startArray = trimmed.indexOf("[");
+  const start =
+    startObject === -1 ? startArray : startArray === -1 ? startObject : Math.min(startObject, startArray);
+  if (start === -1) throw new MemoryError("invalid_ticket", "model did not return json");
+  const end = Math.max(trimmed.lastIndexOf("}"), trimmed.lastIndexOf("]"));
+  if (end < start) throw new MemoryError("invalid_ticket", "model did not return json");
+  return JSON.parse(trimmed.slice(start, end + 1)) as unknown;
+}

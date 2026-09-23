@@ -1,0 +1,118 @@
+export type Actor = "decision" | "dream" | "developer";
+
+export type FileRevision = {
+  revisionId: string;
+  commitId: string;
+  committedAt: string;
+  fileId: string;
+  path: string;
+  kind: string;
+  aliases: string[];
+  facts: string[];
+  links: string[];
+  removed: boolean;
+};
+
+export type CommitRow = {
+  id: string;
+  parentId: string | null;
+  actor: Actor;
+  message: string;
+  createdAt: string;
+  fileIds: string[];
+};
+
+export type CommitFile = {
+  fileId: string;
+  path: string;
+  kind: string;
+  aliases: string[];
+  facts: string[];
+  links: string[];
+  removed: boolean;
+};
+
+export type UserRow = {
+  id: string;
+  name: string | null;
+  timezone: string | null;
+  email: string | null;
+};
+
+export type SessionRow = {
+  sessionId: string;
+  openedAt: string;
+  writtenAt: string | null;
+  fromMessageId: string | null;
+  toMessageId: string | null;
+  anchors: string[];
+  openLoops: string[];
+  identifiers: string[];
+  completed: string[];
+};
+
+export type TodoRow = {
+  id: string;
+  title: string;
+  body: string;
+  owner: string;
+  status: "pending" | "done";
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ProfileRow = {
+  life: string | null;
+  autonomy: string | null;
+  voice: string | null;
+  generatedAt: string | null;
+};
+
+export type EmbeddingRow = {
+  fileId: string;
+  modelId: string;
+  revisionKey: string;
+  vector: number[];
+};
+
+export interface MemoryPort {
+  insertUser(input: UserRow): Promise<void>;
+  getUser(userId: string): Promise<UserRow | null>;
+  updateIdentity(userId: string, input: { name: string | null; timezone: string | null; email: string | null }): Promise<void>;
+  commit(input: {
+    userId: string;
+    actor: Actor;
+    message: string;
+    files: CommitFile[];
+  }): Promise<{ commitId: string; parentId: string | null }>;
+  log(userId: string): Promise<CommitRow[]>;
+  getCommit(userId: string, commitId: string): Promise<CommitRow | null>;
+  revisionsInCommit(userId: string, commitId: string): Promise<FileRevision[]>;
+  headFiles(userId: string): Promise<FileRevision[]>;
+  headFile(userId: string, fileId: string): Promise<FileRevision | null>;
+  fileAsOf(userId: string, commitId: string, fileId: string): Promise<FileRevision | null>;
+  openSession(userId: string, sessionId: string, openedAt: string): Promise<SessionRow>;
+  writeSession(
+    userId: string,
+    sessionId: string,
+    recap: Omit<SessionRow, "sessionId" | "openedAt"> & { openedAt?: string },
+  ): Promise<void>;
+  readSession(userId: string, sessionId: string): Promise<SessionRow | null>;
+  listSessions(userId: string): Promise<SessionRow[]>;
+  addTodo(userId: string, todo: TodoRow): Promise<void>;
+  listTodos(userId: string): Promise<TodoRow[]>;
+  readTodo(userId: string, todoId: string): Promise<TodoRow | null>;
+  completeTodo(userId: string, todoId: string, updatedAt: string): Promise<TodoRow | null>;
+  getProfile(userId: string): Promise<ProfileRow | null>;
+  setProfile(userId: string, profile: ProfileRow): Promise<void>;
+  upsertEmbedding(userId: string, row: EmbeddingRow): Promise<void>;
+  listEmbeddings(userId: string, modelId: string): Promise<EmbeddingRow[]>;
+  insertDecision(input: {
+    userId: string;
+    action: string;
+    reason: string;
+    ticket: unknown;
+    commitId: string | null;
+    createdAt: string;
+  }): Promise<void>;
+}
