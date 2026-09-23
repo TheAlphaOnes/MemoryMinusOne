@@ -1,0 +1,68 @@
+---
+title: Errors
+description: Every error code the library throws, what raises it, and what the caller should do.
+---
+
+Every failure the library raises is a `MemoryError`. It carries a `code` from a fixed list, so a
+caller can branch on the code instead of matching a message.
+
+```ts
+import { MemoryError, memoryCodes } from 'memory-minus-one';
+
+try {
+  await user.files.read('dining');
+} catch (error) {
+  if (error instanceof MemoryError && error.code === 'unknown_file') {
+    // the id is not in this user's HEAD and is not a session file
+  }
+}
+```
+
+## MemoryError
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `code` | `MemoryCode` | One of the values in `memoryCodes`. Read-only. |
+| `message` | `string` | The message passed by the raiser, or the code when there is none. |
+| `name` | `string` | Always `'MemoryError'`. |
+
+`MemoryError` and `memoryCodes` are exported values. `MemoryCode` is an exported type. The module
+also defines an `isMemoryError` type guard, and the package entry does not re-export it.
+
+## Codes
+
+| Code | Raised by | What to do |
+| --- | --- | --- |
+| `unknown_user` | `memory.users.get`, `memory.for`, and `profile.get` when the id is not in `mmo_user`. | Create the user with `memory.users.create` before scoping a handle to it. |
+| `user_exists` | `memory.users.create` when the id is already taken. | Read the existing row with `get`, or pick another id. |
+| `unknown_file` | `files.read` when the id is not in `HEAD` and is not a session file. `history.show(commit, fileId)` when the file is absent or removed as of that commit. `decisions.apply` for `correct` when `supersedes` is not a current file. Dream operations that name a missing file. | Check the id with `files.list`, or read the older revision with `history.show`. |
+| `unknown_commit` | `history.show` and `history.diff` when the commit id is not this user's. | Take the id from `history.log`. |
+| `unknown_todo` | `todos.read` and `todos.complete` when the id is not this user's. | List with `todos.list`. |
+| `unknown_sector` | `decisions.apply` for `store` and `correct` when the sector is missing or is not a durable sector. Dream operations that name a sector that is not durable or is `sessions/`. | Use a path from the sector list. `sessions/` is not writable through a ticket. |
+| `unsupported_dialect` | `ensureMemoryTables`, `inspectMemoryTables`, and `createMemory` when the Drizzle instance is not Postgres. | Pass a Drizzle Postgres instance. Nothing is written. |
+| `file_exists` | `decisions.apply` for `store` when a live file already has that id. | Use `correct` with `supersedes`, or a different id. |
+| `broken_link` | `versioning.commit` when a link names a file id the user does not have and the same commit does not create it. | Create the linked file in the same commit, or drop the link. |
+| `model_required` | `decisions.decide`, `sessions.compact`, `profile.refresh`, and `dream` when no language model is available. | Pass a language model to `createMemory` or to that call. |
+| `embedding_required` | `search.embedding` and `search.combined` when no embedding model is available. | Pass an embedding model to `createMemory` or to the call. |
+| `plugin_required` | `decisions.decide` when neither the call nor `createMemory` supplied a decision plugin. | Pass `decision` to `createMemory`, or `plugin` to the call. |
+| `invalid_ticket` | `decisions.apply` and the decision plugins when a ticket has no reason, an unknown action, no facts, a kind that does not match the sector, no file id, or names `sessions/`. Also the model helpers when a model does not return JSON. | Fix the ticket fields and apply it again. |
+| `invalid_dream` | `dream` when the model's operations are not a list of valid operations, or when a ticket inside the dream is invalid. | Retry the dream, or fix the operation. |
+| `invalid_recap` | `sessions.compact` when the model's recap is not an object with four string arrays. The adapter when a session row cannot be read back after `open`. | Retry the compaction. |
+| `invalid_profile` | `profile.refresh` when the model's one-pager is not three strings. | Retry the refresh. |
+| `invalid_todo` | `todos.add` when the title is empty. | Pass a non-empty title. |
+| `invalid_query` | `search.lexical` and `search.combined` when the query is empty or only whitespace. | Pass a non-empty query. |
+| `invalid_weights` | `search.combined` when a weight is negative or both are zero. | Pass non-negative weights that are not both zero. |
+| `stale_parent` | Nothing in the current source raises it. | None. The adapter serializes commits and derives the parent itself. |
+
+## A dialect without an adapter
+
+`unsupported_dialect` is the one code that concerns the database rather than the data. Both schema
+functions check the dialect before they run any statement, and `createMemory` checks it at
+construction, so a Drizzle instance that is not Postgres fails cleanly and writes nothing. See
+[Tables](/docs/api/tables).
+
+## Next
+
+- [Tables](/docs/api/tables) covers `ensureMemoryTables` and `inspectMemoryTables`.
+- [createMemory](/docs/api/create-memory) covers the options that decide which codes a call can
+  raise.

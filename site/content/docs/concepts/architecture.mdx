@@ -1,0 +1,115 @@
+---
+title: Architecture
+description: One framework-free package, a virtual filesystem per user, and a git-shaped history the library keeps itself
+---
+
+Memory Minus One is one package. It is framework-free: there is no adapter for a web framework and no runtime of its own. You pass the Drizzle database you already have, and you pass an [AI SDK](https://ai-sdk.dev) model on the calls that need one.
+
+Memory for each user is a virtual filesystem in that database. The library keeps its own history of the tree. It does not shell out to git, and it does not bring its own database.
+
+```ts
+import { createMemory, ensureMemoryTables } from "memory-minus-one";
+
+await ensureMemoryTables(db);
+const memory = createMemory({ db, models: { language, embedding } });
+const user = await memory.for(userId);
+```
+
+`language` and `embedding` are optional until a call needs them. Lexical search needs neither. `memory.for(userId)` returns the scoped operations for one user, and every operation names that user.
+
+## Memory is a filesystem
+
+Memory for one user is a virtual filesystem in your database. It is not a directory on disk. It is the set of file revisions that `mmo_head` points at.
+
+A file has an id, a path, a kind, aliases, facts, and links. Reading that tree is [Files and sectors](/docs/concepts/files). Writing is not part of it: a write is a commit, and commits are [History](/docs/concepts/versioning).
+
+## History without git
+
+The library keeps its own history of the tree. The words are git's: commit, parent, log, show, diff. The program is not git. It does not shell out to `git`, it does not write a `.git` directory, and it does not read one.
+
+History is one line per user. There are no branches, remotes, merge, rebase, or tags. Writers are serialized through versioning, so there is nothing to merge.
+
+## The systems
+
+Each system is one module. It does the job in its file and does not reach into another module's tables.
+
+| System | What it owns |
+| --- | --- |
+| Users | The user row, and the rule that every operation names one user. |
+| Files | The current tree: id, path, kind, aliases, facts, links, markdown view. |
+| Versioning | Commits, `log`, `show`, `diff`. Git's words, not git. |
+| Search | Lexical, embedding, and combined. Three functions, no vector index. |
+| Decision | The plugin that returns a ticket, and `apply`, the only way new text becomes a commit. |
+| Dreaming | The consolidation pass. Application-triggered, modes `light`, `standard`, `deep`. |
+| Sessions | The unreliable `sessions/` file. |
+| Profile | Identity, which the application sets, and the one-pager, a generated cache. |
+| Todos | The task index. Bodies stay behind a read. |
+| Context | The five-block packet for the start of a turn. |
+| Tools | The read-only AI SDK tools. |
+
+## Who is allowed to write
+
+| Store | Writers | Not writers |
+| --- | --- | --- |
+| Identity | `users.create`, `profile.setIdentity` | dream, decision, tools, context |
+| Reliable file tree | `decisions.apply`, `dream` through versioning | tools, context, sessions, profile |
+| Session files | `sessions.open`, `sessions.compact` | decision, dream, tools |
+| History rows | versioning, called by apply and dream | everyone else |
+| One-pager | `profile.refresh` | dream directly, tools, context |
+| Recap | `sessions.compact` | decision, dream, tools |
+| Todos | `todos.add`, `todos.complete` | dream, decision, default tools |
+| Embeddings | search, after a commit or on first embedding query | the agent |
+
+The answering agent receives the context packet and the read tools. It does not write files, todos, the one-pager, or recaps.
+
+## Nothing happens on its own
+
+None of the side effects start because a message arrived. The application calls them, or it does not.
+
+```
+application                              library
+───────────                              ───────
+
+create the user, once                    users.create
+set name, timezone, email                profile.setIdentity
+
+when a chat starts
+  sessions.open(session)           ──►   an empty file under sessions/, reliable false, no commit
+
+on a turn
+  messages stay here
+  context.assemble(session)        ──►   identity, one-pager, todo index, the session directive, session id
+  tools()                          ──►   list, read, grep, log, show, diff, todo_list, todo_read
+  the answering model uses the packet and, when it needs more, the tools
+
+when the application decides the chat should be folded
+  sessions.compact(session, messages) ─► fills that same session file. Still not a commit.
+
+when the application decides a turn is worth keeping
+  decisions.decide(text, session)  ──►   a ticket. The session file is attached as an untrusted directive.
+  decisions.apply(ticket)          ──►   one commit, or nothing if the ticket says drop or defer
+                                           a ticket cannot write into sessions/
+
+when the application decides to consolidate
+  dream({ mode })                  ──►   commits: shorten, move, redact
+                                           and, in standard, generalize and correct
+                                           and, in deep, drop and rollup
+
+when the application wants the one-pager caught up
+  profile.refresh()                ──►   replaces the cache
+  or dream({ refreshProfile: true })
+```
+
+## Ordering that matters
+
+- `decide` then `apply`. Reversing them is impossible. `apply` does not think.
+- `open` when the chat starts. `compact` when the developer says it is ready. Neither files a durable memory.
+- A dream with `refreshProfile` refreshes after its commits, so the page is not built from the pre-dream tree.
+- `assemble` does not refresh, compact, or dream. If you want a fresh page on this turn, refresh first, then assemble.
+
+## Next
+
+- [Files and sectors](/docs/concepts/files) defines what is stored in the tree.
+- [History](/docs/concepts/versioning) defines how a change is recorded.
+- [Search](/docs/concepts/search) defines how the tree is queried.
+- [Context](/docs/concepts/context) defines the packet a turn starts with.

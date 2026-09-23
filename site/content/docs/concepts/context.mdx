@@ -1,0 +1,81 @@
+---
+title: The turn packet
+description: The five blocks context.assemble returns at the start of a turn, and what it does not do.
+---
+
+`context.assemble({ sessionId })` returns the packet your application puts in front of the model at the start of a turn. It reads three stores and returns one value. It does not search, it does not call a model, and it does not write.
+
+It is separate so the five blocks have one definition. Profile, todos, and sessions do not each know how to introduce themselves to a model.
+
+## The call
+
+```ts
+const packet = await user.context.assemble({ sessionId })
+```
+
+`sessionId` is required. It is the fifth block, and it is how the recap is chosen. There is no "current session" inside the library.
+
+The call does not take messages. The current conversation stays with your application.
+
+## The five blocks
+
+```ts
+type ContextPacket = {
+  identity: { name: string | null; timezone: string | null; email: string | null }
+  onePager: {
+    life: string | null
+    autonomy: string | null
+    voice: string | null
+    generatedAt: string | null
+  }
+  todos: Array<{ id: string; owner: string; title: string; status: "pending" | "done" }>
+  recap: {
+    anchors: string[]
+    openLoops: string[]
+    identifiers: string[]
+    completed: string[]
+    writtenAt: string | null
+  }
+  sessionId: string
+}
+```
+
+| Block | Source | Empty when |
+| --- | --- | --- |
+| Identity | [profile](/docs/api/profile) `get` | You have not set the fields. Nulls, not omitted keys. |
+| One-pager | [profile](/docs/api/profile) | No `refresh` has succeeded. Sections null, `generatedAt` null. |
+| Todos | [todos](/docs/api/todos) `list` | No todos. An empty array. Bodies are not included. |
+| Recap | [sessions](/docs/concepts/sessions) `read` | This session has never been compacted. Empty arrays, `writtenAt` null. |
+| Session id | The argument | Never empty. The call requires it. |
+
+Empty blocks are present. Your application renders them or skips them. The library does not drop a block because it is empty, and it does not fill it with a placeholder sentence. A placeholder would be a fact the model might repeat.
+
+Todo bodies stay out. The model uses `todo_read` for one id. See [Agent tools](/docs/concepts/tools).
+
+## The one-pager carries a generation time
+
+The one-pager stores a generation time in `generatedAt`, the moment the last successful `refresh` finished. Show it next to the one-pager. A page with a null `generatedAt` has never been generated. A page with an old `generatedAt` is stale, and the model is allowed to distrust it. The library does not refuse to return a stale page.
+
+## What assemble does not do
+
+- Call a language model or an embedding model.
+- Call `profile.refresh`.
+- Call `sessions.compact`.
+- Call `search.lexical`, `search.embedding`, or `search.combined`.
+- Read file bodies. The one-pager is already the summary. File bodies are a tool call away.
+- Start a dream or a decision.
+
+If you want a fresh one-pager on this turn, refresh first, then assemble. `assemble` does not refresh, compact, or dream.
+
+The packet is safe to build on every turn. It is a few reads of one user's rows.
+
+## Rendering is yours
+
+The library returns the value. It does not return a string prompt. Rendering is your application's job, because your application owns the system prompt the packet is inserted into. A typical rendering names the five blocks and prints `generatedAt` on the one-pager.
+
+The tools are mounted beside the packet, not inside it. See [Agent tools](/docs/concepts/tools).
+
+## Next
+
+- [Sessions](/docs/concepts/sessions) explains the recap block.
+- [context API](/docs/api/context) lists the exact signature.

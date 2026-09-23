@@ -1,0 +1,99 @@
+---
+title: Tables
+description: Create and inspect the mmo_ tables without touching the application's own tables.
+---
+
+The library adds nine tables to the database you already have. Every one starts with `mmo_`, and
+that prefix is the whole isolation strategy. Nothing else in your database is read, altered, or
+dropped.
+
+## ensureMemoryTables
+
+```ts
+import { ensureMemoryTables } from 'memory-minus-one';
+
+await ensureMemoryTables(db);
+```
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `db` | `MemoryDatabase` | The Drizzle Postgres instance to create the tables in. |
+
+Returns `Promise<void>`. It runs `create table if not exists` for each of the nine tables and then
+stops. A table that already exists is left as it is. It does not drop, rename, truncate, or alter a
+table whose name does not start with `mmo_`, and it does not migrate the application's database.
+
+This is the only writer in the schema surface. Constructing `createMemory` does not create tables.
+
+## inspectMemoryTables
+
+```ts
+import { inspectMemoryTables } from 'memory-minus-one';
+
+const { present, missing } = await inspectMemoryTables(db);
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `present` | `string[]` | The `mmo_` table names that exist. |
+| `missing` | `string[]` | The `mmo_` table names that do not exist. |
+
+It reads `information_schema.tables` for the `public` schema and writes nothing. Call it before
+`ensureMemoryTables` when you want to report what is about to be created.
+
+## memoryTableNames
+
+The list of table names, in creation order:
+
+```ts
+memoryTableNames;
+// [
+//   'mmo_user',
+//   'mmo_commit',
+//   'mmo_file_revision',
+//   'mmo_head',
+//   'mmo_session_recap',
+//   'mmo_todo',
+//   'mmo_profile',
+//   'mmo_embedding',
+//   'mmo_decision',
+// ]
+```
+
+## memoryTables
+
+`memoryTables` is the Drizzle table definitions, so the application can read the exact shape and
+join against it.
+
+| Key | Table | Holds |
+| --- | --- | --- |
+| `mmoUser` | `mmo_user` | Id, name, timezone, email. |
+| `mmoCommit` | `mmo_commit` | User, parent, actor, message, time. |
+| `mmoFileRevision` | `mmo_file_revision` | One file as of one commit: id, path, kind, aliases, facts, links, removed. |
+| `mmoHead` | `mmo_head` | User and file id to the current revision. |
+| `mmoSessionRecap` | `mmo_session_recap` | The `sessions/` file: message range and the four recap parts. |
+| `mmoTodo` | `mmo_todo` | User, title, body, owner, status, times. |
+| `mmoProfile` | `mmo_profile` | The three one-pager sections and `generatedAt`. |
+| `mmoEmbedding` | `mmo_embedding` | User, file id, model id, revision key, vector. |
+| `mmoDecision` | `mmo_decision` | The ticket and whether it was applied. |
+
+`mmo_commit` and `mmo_file_revision` are insert-only. `mmo_head` is the only pointer that moves.
+`mmo_embedding` is created with the other tables and stays empty until an embedding model is used.
+
+## The prefix
+
+The prefix is the isolation strategy. The library does not use a separate database, a separate
+schema name, or a runtime check after the fact. If a name does not start with `mmo_`, it is not
+ours. That is why `ensureMemoryTables` can run against a database that already has tables of its own
+without a migration plan.
+
+## Dialects
+
+Both functions check the dialect before they run any statement. A Drizzle instance that is not
+Postgres fails with `unsupported_dialect` and creates nothing. `createMemory` performs the same
+check at construction. See [Errors](/docs/api/errors).
+
+## Next
+
+- [createMemory](/docs/api/create-memory) binds the database to the API.
+- [Architecture](/docs/concepts/architecture) explains how the tables are used.

@@ -1,0 +1,18 @@
+{
+  "title": "API reference",
+  "pages": [
+    "create-memory",
+    "tables",
+    "files",
+    "history",
+    "search",
+    "decisions",
+    "sessions",
+    "profile",
+    "todos",
+    "context",
+    "tools",
+    "dream",
+    "errors"
+  ]
+}
