@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.eve/
 *.tsbuildinfo
 .DS_Store
 

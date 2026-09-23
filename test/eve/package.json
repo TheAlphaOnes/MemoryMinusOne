@@ -1,0 +1,17 @@
+{
+  "name": "memory-minus-one-eve",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "eval": "eve eval"
+  },
+  "dependencies": {
+    "ai": "^7.0.111",
+    "eve": "^0.65.0",
+    "memory-minus-one": "file:../..",
+    "zod": "^4.6.5"
+  }
+}
