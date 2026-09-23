@@ -31,7 +31,9 @@ type Statement = ReturnType<typeof sql>;
 export type MemoryDatabase = {
   execute: (query: Statement) => Promise<unknown>;
   transaction: <T>(fn: (tx: MemoryDatabase) => Promise<T>) => Promise<T>;
-  dialect: { constructor: { name: string } };
+  // Drizzle declares its dialect as an internal constructor parameter, so no
+  // real Drizzle instance exposes it in its type. Read it defensively.
+  dialect?: { constructor: { name: string } };
 };
 
 function rowsOf(result: unknown): Record<string, unknown>[] {
