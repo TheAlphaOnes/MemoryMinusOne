@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+
+# Saved page scripts from the Instinct notes. The article and images stay.
+.context/**/*.js
