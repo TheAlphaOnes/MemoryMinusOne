@@ -77,9 +77,7 @@ export default function HomePage() {
 
         <div className="mmo-rise mt-12 flex flex-col gap-10 sm:flex-row sm:items-end sm:justify-between [animation-delay:120ms]">
           <p className="max-w-lg text-[17px] leading-relaxed text-pretty text-fd-muted-foreground">
-            One package, framework-free. You pass the Drizzle database you already have, and an AI
-            SDK model when you want the library to read or write with a model. Memory for each user
-            is a tree of files in your database, with its own history.
+            A tree of markdown files in the database you already have. Every write is a commit.
           </p>
 
           <div className="flex shrink-0 items-center gap-3">
