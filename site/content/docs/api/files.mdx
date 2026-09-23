@@ -1,0 +1,107 @@
+---
+title: files
+description: "Read the current memory tree: list the sectors and files, read one file as markdown."
+---
+
+`user.files` is the read side of the current tree. The tree is the set of file revisions that
+`mmo_head` points at for one user. Reading is this module. Writing is not: a write is a commit, and
+it goes through a decision ticket or a dream. See [versioning](/docs/concepts/versioning).
+
+## list
+
+```ts
+await user.files.list();
+await user.files.list('knowledge/preferences');
+```
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `path` | `string` | Optional sector. Leading and trailing slashes are trimmed and a trailing slash is added. |
+
+Returns `Promise<Array<ListedDirectory | ListedFile>>`.
+
+| Variant | Shape |
+| --- | --- |
+| Directory | `{ type: 'directory'; path: string }` |
+| File | `{ type: 'file'; id: string; path: string; kind: string; reliable: boolean }` |
+
+With no path, the result is the sector directories first, then the durable files, then the session
+files. The directories are the ten durable sectors plus `sessions/`.
+
+With a path, the result is the files whose `path` equals that sector. `list('knowledge/preferences')`
+returns the files in that sector. `list` does not recurse through history: an id that exists only in
+an old commit is not listed.
+
+## read
+
+```ts
+await user.files.read('dining');
+```
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `id` | `string` | A file id in this user's tree, or a session id. |
+
+Returns the file as markdown plus its fields.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `string` | The file id. |
+| `path` | `string` | The sector it is filed under. `sessions/` for a session. |
+| `kind` | `string` | The record kind. `session` for a session. |
+| `aliases` | `string[]` | Other strings that hit this file in lexical search. Empty for a session. |
+| `facts` | `string[]` | The body, in order. |
+| `links` | `string[]` | File ids this file links to. Empty for a session. |
+| `reliable` | `boolean` | True for a durable file, false for a session. |
+| `markdown` | `string` | The rendered view. |
+
+For a durable file, `reliable` is true and the body is the current revision. `read` fails with
+`unknown_file` when the id is not in this user's `HEAD` and is not a session file. An id that exists
+only in an old commit is not readable here. That read is [history.show](/docs/api/history).
+
+Reading a session id returns the recap with `reliable: false`. The facts are the anchors, open
+loops, identifiers, and completed parts in that order. That read does not consult `HEAD`, and a
+session file never appears in history.
+
+## The markdown view
+
+```markdown
+---
+id: dining
+type: preference
+aliases: [food, lunch, restaurants, takeout, delivery, dining]
+---
+- **Pasta:** Loves pasta; stated on 2026-09-15.
+- Related: [[maya]]
+```
+
+`type` in the header is the kind. The path is not repeated inside the file, so the caller reads it
+from the field beside the markdown.
+
+## Sectors
+
+| Path | Kind filed here |
+| --- | --- |
+| `entities/people/` | `person` |
+| `entities/orgs/` | `organization` |
+| `knowledge/facts/` | `fact` |
+| `knowledge/preferences/` | `preference` |
+| `knowledge/decisions/` | `decision` |
+| `comms/phone/` | `conversation` |
+| `timeline/daily/` | `timeline` |
+| `timeline/weekly/` | `timeline` |
+| `workstreams/active/` | `workstream` |
+| `workstreams/completed/` | `workstream` |
+| `sessions/` | `session` |
+
+## What is not here
+
+There is no `files.write`. Creating and replacing a durable file goes through `decisions.apply` or a
+dream, both of which call versioning. Creating a session file is `sessions.open`. See
+[decisions](/docs/api/decisions) and [sessions](/docs/api/sessions).
+
+## Next
+
+- [history](/docs/api/history) reads older revisions.
+- [search](/docs/api/search) ranks the same tree.
+- [Files](/docs/concepts/files) explains the model.

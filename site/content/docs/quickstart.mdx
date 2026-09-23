@@ -1,0 +1,160 @@
+---
+title: Quickstart
+description: Create the tables, store the first memory, and read it back.
+---
+
+This page takes you from an empty database to a stored memory you can search and diff. It uses an
+in-process Postgres so you can run it without a server, and it needs no model.
+
+## 1. Install
+
+```bash
+pnpm add memory-minus-one drizzle-orm
+```
+
+You also need a Drizzle driver for your database. The examples here use `@electric-sql/pglite`,
+which runs Postgres in the same process.
+
+```bash
+pnpm add @electric-sql/pglite
+```
+
+## 2. Create the tables
+
+```ts
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { ensureMemoryTables } from 'memory-minus-one';
+
+const client = new PGlite();
+const db = drizzle(client);
+
+await ensureMemoryTables(db);
+```
+
+`ensureMemoryTables` creates the `mmo_` tables and leaves every other table alone. If you want to
+see what it would create before it writes anything, call `inspectMemoryTables(db)` first. See
+[Tables](/docs/api/tables).
+
+## 3. Create a user
+
+Memory is scoped to a user. Every read and write goes through one.
+
+```ts
+import { createMemory } from 'memory-minus-one';
+
+const memory = createMemory({ db });
+
+await memory.users.create({
+  id: 'user_1',
+  name: 'Ada',
+  timezone: 'Europe/London',
+  email: null,
+});
+
+const user = await memory.for('user_1');
+```
+
+`memory.for` resolves the user and returns the handle you work with. It throws `unknown_user` if the
+id was never created, and `users.create` throws `user_exists` if you call it twice. See
+[createMemory](/docs/api/create-memory).
+
+## 4. Store a memory
+
+A write goes through a decision ticket. The ticket says what to keep, where to file it, and why.
+`decisions.apply` is the only call that writes new text.
+
+```ts
+await user.decisions.apply({
+  action: 'store',
+  sector: 'knowledge/preferences/',
+  type: 'preference',
+  fileId: 'dining',
+  facts: ['Loves pasta; stated on 2026-09-15.'],
+  aliases: ['pasta', 'takeout', 'food', 'dining'],
+  reason: 'stated a food preference',
+});
+```
+
+That call is one commit. The `fileId` is a stable name inside this user's tree, not a path. The
+sector decides the path and the kind together, so a `preference` cannot be filed under
+`entities/people/`. See [Decisions](/docs/concepts/decisions) and
+[Files and sectors](/docs/concepts/files).
+
+If you would rather have a model or a set of rules choose the ticket, pass a plugin to
+`createMemory` and call `decisions.decide` instead. That is covered in
+[Decisions](/docs/concepts/decisions).
+
+## 5. Read it back
+
+```ts
+const file = await user.files.read('dining');
+```
+
+`files.read` returns the current revision as markdown, plus the path, the kind, the aliases, and
+`reliable`. For a durable file `reliable` is true.
+
+```markdown
+---
+id: dining
+type: preference
+aliases: [pasta, takeout, food, dining]
+---
+- **Pasta:** Loves pasta; stated on 2026-09-15.
+```
+
+## 6. Search it
+
+```ts
+const hits = await user.search.lexical('takeout');
+```
+
+`takeout` is one of the aliases, so the dining file ranks. Search needs no model and no vector
+index. It is keyword-only, which means a paraphrase misses:
+
+```ts
+await user.search.lexical('Italian noodles I enjoy'); // []
+```
+
+That miss is the designed behavior, not a defect. If you want it covered, pass an AI SDK embedding
+model and use `search.embedding` or `search.combined`. See [Search](/docs/concepts/search).
+
+## 7. Look at the history
+
+```ts
+const log = await user.history.log();
+const diff = await user.history.diff(log[0].id);
+```
+
+Every write is a commit. `log` lists them newest first, `show` returns the file revisions in one
+commit, and `diff` returns the facts and path before and after. The previous revision stays
+readable, so nothing is lost when a later pass rewrites a file. See
+[History](/docs/concepts/versioning).
+
+## 8. Fold a conversation
+
+A session summary is a compacted conversation, not a fact. It is stored under `sessions/` and
+marked unreliable.
+
+```ts
+await user.sessions.open({ sessionId: 'chat_1' });
+await user.sessions.compact({
+  sessionId: 'chat_1',
+  messages: [
+    { role: 'user', content: 'I love pasta.' },
+    { role: 'assistant', content: 'Noted.' },
+  ],
+});
+```
+
+Neither call is a commit, and the summary never becomes a fact on its own. If you want something
+durable out of that chat, send the text through a decision ticket. See
+[Sessions](/docs/concepts/sessions).
+
+## Next
+
+- [Architecture](/docs/concepts/architecture) explains how the systems fit together.
+- [The turn packet](/docs/concepts/context) covers what the model sees at the start of a turn.
+- [Agent tools](/docs/concepts/tools) covers the eight read-only tools you can mount.
+- [Dreaming](/docs/concepts/dreaming) covers the consolidation pass, which only runs when you call
+  it.

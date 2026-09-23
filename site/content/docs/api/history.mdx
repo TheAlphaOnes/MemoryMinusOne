@@ -1,0 +1,89 @@
+---
+title: history
+description: "Read one user's commits: the log, the files as of a commit, and the structured diff."
+---
+
+`user.history` is the read side of versioning. History is one line per user: each commit points at
+its parent, and writers are serialized, so there are no branches, remotes, merges, rebases, or tags.
+See [versioning](/docs/concepts/versioning).
+
+## log
+
+```ts
+await user.history.log();
+```
+
+Returns `Promise<CommitRow[]>`, newest first.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `string` | The commit id. |
+| `parentId` | `string \| null` | The previous commit for this user, or null for the first. |
+| `actor` | `'decision' \| 'dream' \| 'developer'` | Who asked for the commit. |
+| `message` | `string` | One line describing the change. |
+| `createdAt` | `string` | When it was written, as an ISO string. |
+| `fileIds` | `string[]` | The file ids the commit touched. |
+
+`log` does not return file bodies. Bodies are `show`.
+
+## show
+
+```ts
+await user.history.show(commit);
+await user.history.show(commit, 'dining');
+```
+
+| Parameter | Type | Meaning |
+| --- | --- | --- |
+| `commit` | `string` | A commit id from `log`. |
+| `fileId` | `string` | Optional. One file to read as of that commit. |
+
+Returns `{ commit: CommitRow; files: FileView[] }`, where each file view is:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `string` | The file id. |
+| `path` | `string` | The sector as of that commit. |
+| `kind` | `string` | The record kind. |
+| `aliases` | `string[]` | The aliases as of that commit. |
+| `facts` | `string[]` | The body as of that commit. |
+| `links` | `string[]` | The links as of that commit. |
+| `removed` | `boolean` | True when the commit removed the file from the tree. |
+| `markdown` | `string` | The rendered view, or an empty string for a removed revision. |
+
+`show(commit)` returns every file revision in that commit. `show(commit, fileId)` returns one file
+as of that commit, walking parents until the file appears. It fails with `unknown_commit` when the
+commit is not this user's, and `unknown_file` when the file is absent or removed as of that commit.
+A file created after that commit fails with `unknown_file`: the call does not return the modern file
+under an old label.
+
+A session file never appears here. Sessions are not revisions.
+
+## diff
+
+```ts
+await user.history.diff(commit);
+```
+
+Returns `{ commit: CommitRow; changes: Array<{ fileId: string; before: FileView | null; after: FileView | null }> }`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `fileId` | `string` | The file the commit touched. |
+| `before` | `FileView \| null` | The file as of the parent commit, or null when the commit created it. |
+| `after` | `FileView \| null` | The file as of this commit, or null when the commit removed it. |
+
+The result is structured, not a unified text diff. Each side carries the facts and the path, so a
+caller can render it or compare it field by field. `before` is the parent revision of that file, or
+null if the commit created it.
+
+## What is not here
+
+There is no `history.revert`. Reverting is a new commit that writes the old facts back, and the
+caller can do that with a ticket. A dedicated revert would hide that it is an ordinary commit. See
+[decisions](/docs/api/decisions).
+
+## Next
+
+- [files](/docs/api/files) reads the current revision.
+- [versioning](/docs/concepts/versioning) explains the model.
