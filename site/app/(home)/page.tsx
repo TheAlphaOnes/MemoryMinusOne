@@ -56,6 +56,10 @@ const principles = [
   },
 ];
 
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return <h2 className="text-[13px] font-medium text-fd-muted-foreground">{children}</h2>;
+}
+
 export default function HomePage() {
   return (
     <main className="relative flex flex-1 flex-col overflow-hidden">
@@ -63,11 +67,11 @@ export default function HomePage() {
 
       {/* Hero */}
       <section className="relative mx-auto w-full max-w-6xl px-6 pt-24 pb-16 sm:pt-32">
-        <p className="mmo-rise font-mono text-[11px] tracking-[0.2em] text-fd-muted-foreground uppercase">
+        <p className="mmo-rise text-[13px] font-medium text-fd-muted-foreground">
           Memory layer for AI agents
         </p>
 
-        <h1 className="mmo-rise mt-7 bg-gradient-to-b from-fd-foreground to-fd-foreground/65 bg-clip-text text-[clamp(2.75rem,7.5vw,5.75rem)] leading-[0.9] font-semibold tracking-[-0.045em] text-balance text-transparent [animation-delay:60ms]">
+        <h1 className="mmo-rise mt-6 bg-gradient-to-b from-fd-foreground to-fd-foreground/75 bg-clip-text text-[clamp(2.75rem,7.5vw,5.75rem)] leading-[0.9] font-semibold tracking-[-0.045em] text-balance text-transparent [animation-delay:60ms]">
           Memory Minus One
         </h1>
 
@@ -107,9 +111,7 @@ export default function HomePage() {
       <section className="relative border-t border-fd-border">
         <div className="mx-auto grid w-full max-w-6xl gap-14 px-6 py-16 lg:grid-cols-[1fr_1.1fr] lg:gap-20">
           <div>
-            <h2 className="font-mono text-[11px] tracking-[0.2em] text-fd-muted-foreground uppercase">
-              The tree
-            </h2>
+            <SectionLabel>The tree</SectionLabel>
 
             <div className="mt-8">
               {sectors.map((sector, index) => (
@@ -117,25 +119,23 @@ export default function HomePage() {
                   key={sector.path}
                   className={index === 0 ? 'pb-4' : 'border-t border-fd-border py-4'}
                 >
-                  <p className="font-mono text-[12.5px] text-fd-muted-foreground/70">
-                    {sector.path}
-                  </p>
+                  <p className="text-[13px] text-fd-muted-foreground">{sector.path}</p>
                   {sector.files.map((file) => (
                     <div
                       key={file.id}
-                      className="mt-1.5 flex items-baseline justify-between gap-6 pl-5"
+                      className="mt-1 flex items-baseline justify-between gap-6 pl-5"
                     >
                       <span
                         className={
                           file.muted
-                            ? 'font-mono text-[13px] text-fd-muted-foreground/50'
-                            : 'font-mono text-[13px] text-fd-foreground'
+                            ? 'text-[14px] text-fd-muted-foreground/60'
+                            : 'text-[14px] font-medium text-fd-foreground'
                         }
                       >
                         {file.id}
                       </span>
                       {file.note ? (
-                        <span className="shrink-0 font-mono text-[10px] tracking-[0.16em] text-fd-muted-foreground/50 uppercase">
+                        <span className="shrink-0 text-[10px] font-medium tracking-[0.12em] text-fd-muted-foreground/60 uppercase">
                           {file.note}
                         </span>
                       ) : null}
@@ -147,9 +147,7 @@ export default function HomePage() {
           </div>
 
           <div className="lg:border-l lg:border-fd-border lg:pl-20">
-            <h2 className="font-mono text-[11px] tracking-[0.2em] text-fd-muted-foreground uppercase">
-              The file
-            </h2>
+            <SectionLabel>The file</SectionLabel>
 
             <pre className="mt-8 font-mono text-[12.5px] leading-[1.95]">
               {fileLines.map((line, index) => (
@@ -172,9 +170,11 @@ export default function HomePage() {
 
             <ul className="mt-6 space-y-3">
               {commits.map((commit) => (
-                <li key={commit.id} className="flex items-baseline gap-3 font-mono text-[12px]">
-                  <span className="shrink-0 text-fd-foreground tabular-nums">{commit.id}</span>
-                  <span className="shrink-0 text-fd-muted-foreground/50">{commit.actor}</span>
+                <li key={commit.id} className="flex items-baseline gap-3 text-[13px]">
+                  <span className="shrink-0 font-medium text-fd-foreground tabular-nums">
+                    {commit.id}
+                  </span>
+                  <span className="shrink-0 text-fd-muted-foreground/60">{commit.actor}</span>
                   <span className="text-fd-muted-foreground">{commit.message}</span>
                 </li>
               ))}
@@ -186,9 +186,7 @@ export default function HomePage() {
       {/* Principles */}
       <section className="relative border-t border-fd-border">
         <div className="mx-auto w-full max-w-6xl px-6 py-16">
-          <h2 className="font-mono text-[11px] tracking-[0.2em] text-fd-muted-foreground uppercase">
-            What it is
-          </h2>
+          <SectionLabel>What it is</SectionLabel>
 
           <div className="mt-10 grid gap-x-16 gap-y-0 sm:grid-cols-2 lg:grid-cols-3">
             {principles.map((principle) => (
@@ -226,7 +224,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <dl className="w-full space-y-3 font-mono text-[11.5px] sm:w-72">
+          <dl className="w-full space-y-3 text-[13px] sm:w-72">
             {[
               ['tables', 'mmo_ prefixed'],
               ['history', 'commit, log, show, diff'],
@@ -237,7 +235,7 @@ export default function HomePage() {
                 key={term}
                 className="flex items-baseline justify-between gap-6 border-b border-fd-border pb-2.5 last:border-0"
               >
-                <dt className="text-fd-muted-foreground/60">{term}</dt>
+                <dt className="text-fd-muted-foreground/70">{term}</dt>
                 <dd className="text-fd-foreground">{value}</dd>
               </div>
             ))}
