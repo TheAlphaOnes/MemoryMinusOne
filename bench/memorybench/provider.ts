@@ -1,8 +1,8 @@
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { MemoryError, createMemory, ensureMemoryTables } from "../../src/index.ts";
+import { MemoryError, createMemory, ensureMemoryTables, systemOneDecisionPlugin } from "../../src/index.ts";
 import type { EmbeddingModel } from "../../src/model.ts";
-import { embeddingModel as defaultEmbedding } from "../models.ts";
+import { decisionModel, embeddingModel as defaultEmbedding, systemOneBaseUrl } from "../models.ts";
 
 /**
  * Memory Minus One as a MemoryBench provider.
@@ -13,10 +13,11 @@ import { embeddingModel as defaultEmbedding } from "../models.ts";
  * locomo` works in a MemoryBench checkout. The interface is declared here
  * rather than imported so the file also compiles inside this repository.
  *
- * Ingestion is one durable file per conversation turn, stored under
- * knowledge/facts/ with the dataset's dialog id as the file id. That keeps the
- * evidence ids in LoCoMo addressable, which is what makes retrieval scorable
- * without a judge.
+ * Ingestion is one durable file per conversation turn, with the dataset's
+ * dialog id as the file id. That keeps the evidence ids in LoCoMo addressable,
+ * which is what makes retrieval scorable without a judge. The default mode
+ * stores every turn under knowledge/facts/; the laya mode routes each turn
+ * through the library's decision model instead.
  */
 
 export type Channel = "lexical" | "embedding" | "combined";
@@ -50,6 +51,9 @@ export type MmoProviderConfig = {
   channel?: Channel;
   embedding?: EmbeddingModel;
   weights?: { lexical: number; embedding: number };
+  /** raw stores every turn under knowledge/facts/; laya routes it through the decision model. */
+  ingest?: "raw" | "laya";
+  decision?: { model?: string; baseUrl?: string; minConfidence?: number };
 };
 
 export type MmoSearchHit = {
@@ -84,17 +88,36 @@ export class MmoProvider {
   private channel: Channel = "combined";
   private embedding: EmbeddingModel = defaultEmbedding;
   private weights: { lexical: number; embedding: number } | undefined;
+  private ingestMode: "raw" | "laya" = "raw";
+  private decision = { model: decisionModel, baseUrl: systemOneBaseUrl, minConfidence: 0 };
 
   async initialize(config: MmoProviderConfig & { apiKey?: string; baseUrl?: string }): Promise<void> {
     this.channel = config.channel ?? "combined";
     this.embedding = config.embedding ?? defaultEmbedding;
     this.weights = config.weights;
+    this.ingestMode = config.ingest ?? "raw";
+    this.decision = {
+      model: config.decision?.model ?? decisionModel,
+      baseUrl: config.decision?.baseUrl ?? systemOneBaseUrl,
+      minConfidence: config.decision?.minConfidence ?? 0,
+    };
 
-    const client = new PGlite();
+    // MMO_PGLITE_DIR keeps the database on disk so an interrupted run resumes
+    // without re-ingesting and re-embedding. Unset, the provider is ephemeral,
+    // which is what a fresh MemoryBench run wants.
+    const client = process.env.MMO_PGLITE_DIR ? new PGlite(process.env.MMO_PGLITE_DIR) : new PGlite();
     this.client = client;
     const db = drizzle(client) as never;
     await ensureMemoryTables(db);
     this.memory = createMemory({ db, models: { embedding: this.embedding } });
+  }
+
+  /** Whether this container has been ingested already, so a resumed run can skip it. */
+  async has(containerTag: string): Promise<boolean> {
+    const user = await this.user(containerTag);
+    // list() always returns the sector directories, so only files count.
+    const entries = await user.files.list();
+    return entries.some((entry) => entry.type === "file");
   }
 
   private async user(containerTag: string): Promise<User> {
@@ -120,6 +143,7 @@ export class MmoProvider {
   async ingest(sessions: UnifiedSession[], options: IngestOptions): Promise<IngestResult> {
     const user = await this.user(options.containerTag);
     const documentIds: string[] = [];
+    let dropped = 0;
 
     for (const session of sessions) {
       for (const [index, message] of session.messages.entries()) {
@@ -131,13 +155,36 @@ export class MmoProvider {
         const fact = message.speaker ? `${message.speaker}: ${text}` : text;
 
         try {
-          await user.decisions.apply({
-            action: "store",
-            sector: "knowledge/facts/",
-            fileId,
-            facts: [fact],
-            reason: `ingested ${session.sessionId}`,
-          });
+          if (this.ingestMode === "laya") {
+            // The library's real write path: the decision model picks the action
+            // and the sector, then the ticket is applied. The file id stays the
+            // dialog id so the evidence remains addressable.
+            const plugin = systemOneDecisionPlugin({
+              model: this.decision.model,
+              baseUrl: this.decision.baseUrl,
+              minConfidence: this.decision.minConfidence,
+              fileId: () => fileId,
+              facts: () => [fact],
+            });
+            const ticket = await user.decisions.decide(
+              { source: "turn", text: fact, sessionId: session.sessionId },
+              { plugin },
+            );
+            if (ticket.action === "drop" || ticket.action === "defer") {
+              dropped += 1;
+              continue;
+            }
+            // Nothing exists yet to correct, so a correction is a store here.
+            await user.decisions.apply({ ...ticket, action: "store" });
+          } else {
+            await user.decisions.apply({
+              action: "store",
+              sector: "knowledge/facts/",
+              fileId,
+              facts: [fact],
+              reason: `ingested ${session.sessionId}`,
+            });
+          }
         } catch (error) {
           // Resuming a run re-sends sessions the checkpoint did not record; the
           // turn is already stored, so it is not an error.
@@ -146,6 +193,10 @@ export class MmoProvider {
 
         documentIds.push(fileId);
       }
+    }
+
+    if (this.ingestMode === "laya") {
+      console.log(`laya stored ${documentIds.length}, dropped ${dropped} in ${options.containerTag}`);
     }
 
     return { documentIds };
