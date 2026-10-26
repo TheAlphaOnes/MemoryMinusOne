@@ -20,9 +20,14 @@ type Connection = {
   close: () => Promise<void>;
 };
 
+const open: Array<() => Promise<void>> = [];
+
 async function connect(): Promise<Connection> {
   if (!url) {
     const client = new PGlite();
+    open.push(async () => {
+      await client.close();
+    });
     return {
       db: drizzle(client) as unknown as MemoryDatabase,
       raw: async (text) => (await client.query<Record<string, unknown>>(text)).rows,
@@ -33,6 +38,9 @@ async function connect(): Promise<Connection> {
   }
 
   const client = postgres(url, { ssl: "require", max: 1 });
+  open.push(async () => {
+    await client.end();
+  });
   return {
     db: drizzlePostgres(client) as unknown as MemoryDatabase,
     raw: async (text) => (await client.unsafe(text)) as unknown as Record<string, unknown>[],
@@ -43,30 +51,42 @@ async function connect(): Promise<Connection> {
 }
 
 /**
- * One connection for the whole run. Opening a client per test exhausts the
- * server's connection limit and pays a TLS handshake every time.
+ * A real server is one shared database, so it keeps one connection and each
+ * test resets it by dropping the memory tables. Opening a client per test
+ * exhausted the server's connection limit and paid a TLS handshake every time.
+ * In-process, a fresh database is cheaper than dropping and recreating nine
+ * tables, so it gets a new one each time.
  */
 let shared: Promise<Connection> | null = null;
 
 function connection(): Promise<Connection> {
+  if (!url) return connect();
   shared ??= connect();
   return shared;
 }
 
 export async function closeAll() {
-  if (!shared) return;
-  const current = shared;
-  shared = null;
-  await (await current).close();
+  if (shared) {
+    const current = shared;
+    shared = null;
+    await (await current).close();
+  }
+  while (open.length > 0) {
+    const close = open.pop();
+    if (close) await close();
+  }
 }
 
 export async function setup() {
   const conn = await connection();
 
-  // Drop in reverse creation order so dependent tables go first.
-  for (const name of [...memoryTableNames].reverse()) {
-    await conn.raw(`drop table if exists ${name} cascade`);
+  if (url) {
+    // Drop in reverse creation order so dependent tables go first.
+    for (const name of [...memoryTableNames].reverse()) {
+      await conn.raw(`drop table if exists ${name} cascade`);
+    }
   }
+
   await conn.raw("drop table if exists notes cascade");
   await conn.raw("create table notes (id text primary key)");
   await conn.raw("insert into notes (id) values ('keep')");

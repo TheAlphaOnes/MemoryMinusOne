@@ -1,0 +1,21 @@
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+
+/**
+ * Ollama serves an OpenAI-compatible API on /v1, which is enough for the
+ * embedding channel. The decision model is not reachable this way: it has no
+ * decoder, so it is called through the systemone endpoint instead.
+ */
+const baseUrl = process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434";
+
+export const ollama = createOpenAICompatible({
+  name: "ollama",
+  baseURL: `${baseUrl}/v1`,
+});
+
+export const embeddingModel = ollama.embeddingModel(
+  process.env.OLLAMA_EMBED_MODEL ?? "embeddinggemma-2:270m",
+);
+
+export const decisionModel = process.env.OLLAMA_DECISION_MODEL ?? "laya:421m-typed-decisions-mlx-fp16";
+
+export const systemOneBaseUrl = baseUrl;
