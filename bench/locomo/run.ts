@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MmoProvider, toFileId, type Channel } from "../memorybench/provider.ts";
 import {
@@ -110,12 +110,23 @@ async function main() {
   }
   const runName = option("run") ?? "full";
   const runDir = join(process.cwd(), "bench", "locomo", "run", runName);
-  if (flag("clean")) mkdirSync(runDir, { recursive: true });
+  const dbDir = join(runDir, "db");
+  if (flag("clean")) {
+    rmSync(runDir, { recursive: true, force: true });
+  }
+  // PGlite creates the database directory itself but not its parent.
+  mkdirSync(runDir, { recursive: true });
+  // Persisting the database is what makes a resumed run cheap: ingestion and
+  // embeddings are already there, so only the unscored questions are paid for.
+  process.env.MMO_PGLITE_DIR = dbDir;
 
   const ks = [1, 5, 10, SEARCH_LIMIT];
 
   const provider = new MmoProvider();
-  await provider.initialize({ channel: "combined" });
+  await provider.initialize({
+    channel: "combined",
+    ingest: option("decide") === "laya" ? "laya" : "raw",
+  });
 
   const ingestStart = Date.now();
   let turns = 0;
@@ -123,25 +134,8 @@ async function main() {
   let withoutEvidence = 0;
 
   for (const conversation of selected) {
-    const sessions = conversation.sessions.map((session) => ({
-      sessionId: session.sessionId,
-      metadata: { date: session.date },
-      messages: session.turns.map((turn) => ({
-        role: "user" as const,
-        content: turn.text,
-        speaker: turn.speaker,
-        diaId: turn.diaId,
-      })),
-    }));
-    turns += sessions.reduce((total, session) => total + session.messages.length, 0);
-    await provider.ingest(sessions, { containerTag: conversation.sampleId });
-    console.log(
-      `ingested ${conversation.sampleId}: ${sessions.length} sessions, ${sessions.reduce(
-        (total, session) => total + session.messages.length,
-        0,
-      )} turns`,
-    );
-
+    // Plan the questions before deciding whether to ingest: a resumed run skips
+    // the ingest, and its questions still have to be scored.
     const ids = turnIds(conversation);
     const questions = questionLimit ? conversation.questions.slice(0, questionLimit) : conversation.questions;
     for (const question of questions) {
@@ -152,6 +146,29 @@ async function main() {
       }
       planned.push({ sampleId: conversation.sampleId, question, evidence });
     }
+
+    turns += conversation.sessions.reduce((total, session) => total + session.turns.length, 0);
+    if (await provider.has(conversation.sampleId)) {
+      console.log(`skipped ${conversation.sampleId}: already ingested`);
+      continue;
+    }
+    const sessions = conversation.sessions.map((session) => ({
+      sessionId: session.sessionId,
+      metadata: { date: session.date },
+      messages: session.turns.map((turn) => ({
+        role: "user" as const,
+        content: turn.text,
+        speaker: turn.speaker,
+        diaId: turn.diaId,
+      })),
+    }));
+    await provider.ingest(sessions, { containerTag: conversation.sampleId });
+    console.log(
+      `ingested ${conversation.sampleId}: ${sessions.length} sessions, ${sessions.reduce(
+        (total, session) => total + session.messages.length,
+        0,
+      )} turns`,
+    );
   }
   const ingestMs = Date.now() - ingestStart;
 
