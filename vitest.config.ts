@@ -11,5 +11,8 @@ export default defineConfig({
     environment: "node",
     testTimeout: remote ? 180_000 : 5_000,
     hookTimeout: remote ? 180_000 : 10_000,
+    // A remote server is one shared database, and every test resets it by
+    // dropping the memory tables, so files cannot run at the same time.
+    fileParallelism: !remote,
   },
 });
