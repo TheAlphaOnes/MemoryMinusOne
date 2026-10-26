@@ -18,7 +18,6 @@ export const memoryCodes = [
   "invalid_todo",
   "invalid_query",
   "invalid_weights",
-  "stale_parent",
 ] as const;
 
 export type MemoryCode = (typeof memoryCodes)[number];

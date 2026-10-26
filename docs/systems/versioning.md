@@ -64,7 +64,7 @@ There is no `history.revert` in the first version. Reverting is a new commit tha
 
 - A commit with no user.
 - A commit that links to a file id the user does not have, unless this same commit creates that id.
-- A commit whose parent is not the current head commit for that user. Writers are serialized. If the parent is stale, the caller reloads and tries again. We do not silently rebase.
+- A commit with a stale parent. There is no such case to refuse: the caller does not supply a parent. The adapter reads it inside the transaction, under a row lock on the user, so writers are serialized and the parent is always current.
 - A branch name, a tag, or a remote.
 - Deleting a revision row.
 
