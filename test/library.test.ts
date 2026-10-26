@@ -1,34 +1,22 @@
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { createMemory, ensureMemoryTables, formulaDecisionPlugin, inspectMemoryTables } from "../src/index.ts";
+import { afterAll, describe, expect, it } from "vitest";
+import { createMemory, formulaDecisionPlugin, inspectMemoryTables } from "../src/index.ts";
 import { parseMarkdown, renderMarkdown } from "../src/utilities/index.ts";
 import { textModel, vectorModel } from "./fakes.ts";
+import { closeAll, setup } from "./harness.ts";
 
-async function setup() {
-  const client = new PGlite();
-  await client.exec("create table notes (id text primary key)");
-  await client.exec("insert into notes (id) values ('keep')");
-  const db = drizzle(client);
-  const before = await inspectMemoryTables(db);
-  await ensureMemoryTables(db);
-  const memory = createMemory({ db });
-  await memory.users.create({ id: "ada", name: "Ada", timezone: "Asia/Kolkata", email: "ada@example.com" });
-  const user = await memory.for("ada");
-  return { client, db, memory, user, before };
-}
+afterAll(closeAll);
 
 describe("tables", () => {
   it("creates only mmo_ tables and leaves a foreign table alone", async () => {
-    const { client, db, before } = await setup();
+    const { raw, db, before } = await setup();
     expect(before.missing).toContain("mmo_user");
     expect(before.present).not.toContain("mmo_user");
     const after = await inspectMemoryTables(db);
     expect(after.missing).toEqual([]);
-    const notes = await client.query<{ id: string }>("select id from notes");
-    expect(notes.rows.map((row) => row.id)).toEqual(["keep"]);
+    const notes = await raw("select id from notes");
+    expect(notes.map((row) => row.id)).toEqual(["keep"]);
   });
 
   it("refuses a user that is not there", async () => {
@@ -352,4 +340,3 @@ describe("boundaries", () => {
     expect(offenders).toEqual([]);
   });
 });
-
