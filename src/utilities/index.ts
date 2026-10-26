@@ -93,6 +93,8 @@ export type Ranked = {
   aliases: string[];
   factsText: string;
   at: string;
+  /** Identifies this exact revision, so a cache keyed on it cannot go stale. */
+  key: string;
 };
 
 export function lexicalTier(query: string, file: Ranked): number | null {

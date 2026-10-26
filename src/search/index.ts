@@ -27,6 +27,7 @@ async function candidates(port: MemoryPort, userId: string): Promise<Ranked[]> {
       aliases: file.aliases,
       factsText: file.facts.join("\n"),
       at: file.committedAt,
+      key: file.revisionId,
     }));
   const unreliable: Ranked[] = sessions.map((session) => ({
     fileId: session.sessionId,
@@ -36,6 +37,7 @@ async function candidates(port: MemoryPort, userId: string): Promise<Ranked[]> {
     aliases: [],
     factsText: [...session.anchors, ...session.openLoops, ...session.identifiers, ...session.completed].join("\n"),
     at: session.writtenAt ?? session.openedAt,
+    key: session.writtenAt ?? session.openedAt,
   }));
   return [...durable, ...unreliable];
 }
@@ -67,7 +69,9 @@ export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel) 
       const files = filterUnreliable(await candidates(port, userId), options?.includeUnreliable ?? true);
       const stored = await port.listEmbeddings(userId, embeddingModelId(model));
       const byId = new Map(stored.map((row) => [row.fileId, row]));
-      const missing = files.filter((file) => !byId.has(file.fileId));
+      // A stored vector only describes the revision it was built from, so a
+      // file that has been committed since has to be embedded again.
+      const missing = files.filter((file) => byId.get(file.fileId)?.revisionKey !== file.key);
       if (missing.length > 0) {
         const embedded = await embedValues(
           model,
@@ -85,7 +89,7 @@ export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel) 
           const file = missing[index];
           const vector = embedded.vectors[index];
           if (!file || !vector) continue;
-          const row = { fileId: file.fileId, modelId: embeddingModelId(model), revisionKey: file.at, vector };
+          const row = { fileId: file.fileId, modelId: embeddingModelId(model), revisionKey: file.key, vector };
           await port.upsertEmbedding(userId, row);
           byId.set(file.fileId, row);
         }
