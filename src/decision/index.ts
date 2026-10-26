@@ -95,6 +95,124 @@ export function llmDecisionPlugin(): DecisionPlugin {
   };
 }
 
+/**
+ * A decision model answers choice, yes/no, and scoring questions. It has no
+ * decoder, so it cannot write facts: it routes, and the caller supplies the
+ * text. See https://docs.ollama.com/api/systemone.
+ */
+export type SystemOneDecisionOptions = {
+  /** The decision model, for example `laya:421m-typed-decisions-mlx-fp16`. */
+  model: string;
+  /** Defaults to the local Ollama server. */
+  baseUrl?: string;
+  /** Below this sector confidence the plugin defers rather than guesses. */
+  minConfidence?: number;
+  /** How to name the file. Defaults to a slug of the first few words. */
+  fileId?: (input: DecisionInput) => string;
+  /** What to store. Defaults to the input text as a single fact. */
+  facts?: (input: DecisionInput) => string[];
+};
+
+/**
+ * The option names are what the model reads, so they are plain words. Paths
+ * like `knowledge/preferences/` scored far worse in testing.
+ */
+const sectorChoices: Record<string, { sector: DurableSector; description: string }> = {
+  person: { sector: "entities/people/", description: "A person the user knows" },
+  organization: { sector: "entities/orgs/", description: "A company or institution" },
+  fact: { sector: "knowledge/facts/", description: "A general fact about the world" },
+  preference: { sector: "knowledge/preferences/", description: "Something the user likes or dislikes" },
+  decision: { sector: "knowledge/decisions/", description: "A choice the user made" },
+  conversation: { sector: "comms/phone/", description: "A phone call or message exchange" },
+  daily: { sector: "timeline/daily/", description: "An event on one particular day" },
+  weekly: { sector: "timeline/weekly/", description: "An event spanning a week" },
+  active_work: { sector: "workstreams/active/", description: "Work currently in progress" },
+  done_work: { sector: "workstreams/completed/", description: "Work already finished" },
+};
+
+const sectorCriteria = Object.fromEntries(
+  Object.entries(sectorChoices).map(([name, entry]) => [name, entry.description]),
+);
+
+const actionDescriptions = {
+  store: "Keep it as a new durable memory",
+  correct: "Replace an existing memory",
+  drop: "Discard it, not worth keeping",
+  defer: "Not sure yet",
+};
+
+type SystemOneAnswer = {
+  type?: string;
+  choice?: string;
+  confidence?: number;
+};
+
+export function systemOneDecisionPlugin(options: SystemOneDecisionOptions): DecisionPlugin {
+  const baseUrl = options.baseUrl ?? "http://127.0.0.1:11434";
+  const minConfidence = options.minConfidence ?? 0.25;
+
+  return {
+    async decide(input) {
+      const response = await fetch(`${baseUrl}/v1/systemone`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: options.model,
+          state: input.text,
+          questions: {
+            action: {
+              type: "choice",
+              instructions: "What should happen to this statement?",
+              criteria: actionDescriptions,
+            },
+            sector: {
+              type: "choice",
+              instructions: "Where should this be filed?",
+              criteria: sectorCriteria,
+            },
+          },
+        }),
+      });
+      if (!response.ok) {
+        throw new MemoryError("invalid_ticket", `systemone returned ${response.status}`);
+      }
+
+      const body = (await response.json()) as { answers?: Record<string, SystemOneAnswer> };
+      const action = body.answers?.action?.choice;
+      const chosen = body.answers?.sector?.choice;
+      const confidence = body.answers?.sector?.confidence ?? 0;
+
+      if (action !== "store" && action !== "correct" && action !== "drop" && action !== "defer") {
+        throw new MemoryError("invalid_ticket", "systemone did not return an action");
+      }
+      if (action === "drop" || action === "defer") {
+        return { action, reason: `systemone chose ${action}` };
+      }
+      const sector = chosen ? sectorChoices[chosen]?.sector : undefined;
+      if (!sector || !isDurableSector(sector)) {
+        throw new MemoryError("unknown_sector", chosen ?? "none");
+      }
+      if (confidence < minConfidence) {
+        return {
+          action: "defer",
+          reason: `sector confidence ${confidence.toFixed(2)} is below ${minConfidence}`,
+        };
+      }
+
+      return {
+        action,
+        sector,
+        type: kindForSector(sector) ?? undefined,
+        fileId: options.fileId
+          ? options.fileId(input)
+          : slugId(input.text.split(/\s+/).slice(0, 6).join(" ")),
+        facts: options.facts ? options.facts(input) : [input.text],
+        reason: `systemone chose ${sector} at confidence ${confidence.toFixed(2)}`,
+      };
+    },
+  };
+}
+
 function directive(session: SessionRow | null): SessionDirective | null {
   if (!session) return null;
   return {
