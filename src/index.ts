@@ -1,4 +1,4 @@
-export { ensureMemoryTables, inspectMemoryTables, memoryTableNames } from "./adapter/index.js";
+export { ensureMemoryTables, inspectMemoryTables, memoryIndexNames, memoryTableNames } from "./adapter/index.js";
 export { memoryTables } from "./adapter/tables.js";
 export { createMemory } from "./create-memory.js";
 export { formulaDecisionPlugin, llmDecisionPlugin, systemOneDecisionPlugin } from "./decision/index.js";
