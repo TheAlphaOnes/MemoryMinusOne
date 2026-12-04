@@ -8,6 +8,7 @@ import {
   isDurableSector,
   kindForSector,
   normalizeSector,
+  parseTicket,
   slugId,
   type DurableSector,
   type Kind,
@@ -23,15 +24,20 @@ export type DecisionInput = {
 
 export type DecisionAction = "store" | "drop" | "correct" | "defer";
 
+/**
+ * What a plugin returns and what a caller may pass to apply. It is checked at
+ * runtime by parseTicket, because a plugin's types are not trusted: a model
+ * can return anything.
+ */
 export type DecisionTicket = {
   action: DecisionAction;
   sector?: string;
   type?: Kind;
   title?: string;
   fileId?: string;
-  facts?: string[];
-  aliases?: string[];
-  links?: string[];
+  facts?: readonly string[];
+  aliases?: readonly string[];
+  links?: readonly string[];
   supersedes?: string;
   reason: string;
 };
@@ -51,8 +57,6 @@ export type DecisionPlugin = {
 };
 
 type Versioning = ReturnType<typeof createVersioning>;
-
-const actions: DecisionAction[] = ["store", "drop", "correct", "defer"];
 
 export function formulaDecisionPlugin(
   rules: Array<{
@@ -89,8 +93,7 @@ export function llmDecisionPlugin(): DecisionPlugin {
           `Text: ${input.text}`,
         ].join("\n"),
       );
-      if (!raw || typeof raw !== "object") throw new MemoryError("invalid_ticket");
-      return raw as DecisionTicket;
+      return parseTicket(raw);
     },
   };
 }
@@ -226,25 +229,17 @@ function directive(session: SessionRow | null): SessionDirective | null {
   };
 }
 
-function requireReason(ticket: DecisionTicket): void {
-  if (typeof ticket.reason !== "string" || ticket.reason.trim().length === 0) {
-    throw new MemoryError("invalid_ticket");
-  }
-  if (!actions.includes(ticket.action)) throw new MemoryError("invalid_ticket");
-}
-
 export function createDecision(port: MemoryPort, versioning: Versioning, fallback?: DecisionPlugin) {
   return {
     async decide(userId: string, input: Omit<DecisionInput, "userId">, options?: { model?: LanguageModel; plugin?: DecisionPlugin }) {
       const plugin = options?.plugin ?? fallback;
       if (!plugin) throw new MemoryError("plugin_required");
       const session = input.sessionId ? await port.readSession(userId, input.sessionId) : null;
-      const ticket = await plugin.decide({ ...input, userId }, { model: options?.model, session: directive(session) });
-      requireReason(ticket);
-      return ticket;
+      const returned = await plugin.decide({ ...input, userId }, { model: options?.model, session: directive(session) });
+      return parseTicket(returned) satisfies DecisionTicket;
     },
-    async apply(userId: string, ticket: DecisionTicket) {
-      requireReason(ticket);
+    async apply(userId: string, input: DecisionTicket): Promise<{ commitId: string | null; parentId?: string | null }> {
+      const ticket = parseTicket(input);
       if (ticket.action === "drop" || ticket.action === "defer") {
         await port.insertDecision({
           userId,
@@ -254,12 +249,11 @@ export function createDecision(port: MemoryPort, versioning: Versioning, fallbac
           commitId: null,
           createdAt: new Date().toISOString(),
         });
-        return { commitId: null as string | null };
+        return { commitId: null };
       }
       if (normalizeSector(ticket.sector ?? "") === "sessions/" || ticket.type === "session") {
         throw new MemoryError("invalid_ticket");
       }
-      if (!ticket.facts || ticket.facts.length === 0) throw new MemoryError("invalid_ticket");
       const links = ticket.links ?? [];
       if (ticket.action === "store") {
         if (!ticket.sector) throw new MemoryError("unknown_sector");
@@ -297,7 +291,6 @@ export function createDecision(port: MemoryPort, versioning: Versioning, fallbac
         });
         return written;
       }
-      if (!ticket.supersedes) throw new MemoryError("invalid_ticket");
       const current = await port.headFile(userId, ticket.supersedes);
       if (!current || current.removed) throw new MemoryError("unknown_file");
       const sector = ticket.sector ? normalizeSector(ticket.sector) : current.path;

@@ -7,6 +7,7 @@ export const memoryCodes = [
   "unknown_sector",
   "unsupported_dialect",
   "file_exists",
+  "invalid_file",
   "broken_link",
   "model_required",
   "embedding_required",
