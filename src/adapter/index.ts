@@ -154,19 +154,74 @@ const ensureStatements = [
   )`,
 ];
 
-export async function inspectMemoryTables(db: MemoryDatabase): Promise<{ present: string[]; missing: string[] }> {
+/**
+ * Every per-user read filters on user_id first. Without these, each read is
+ * a sequential scan of a table every user shares. Names keep the mmo_ prefix,
+ * like the tables.
+ */
+const memoryIndexes = {
+  mmo_commit_user_parent_idx: sql`create index if not exists mmo_commit_user_parent_idx on mmo_commit (user_id, parent_id)`,
+  mmo_file_revision_user_file_idx: sql`create index if not exists mmo_file_revision_user_file_idx on mmo_file_revision (user_id, file_id)`,
+  mmo_file_revision_user_commit_idx: sql`create index if not exists mmo_file_revision_user_commit_idx on mmo_file_revision (user_id, commit_id)`,
+  mmo_decision_user_idx: sql`create index if not exists mmo_decision_user_idx on mmo_decision (user_id, created_at)`,
+};
+
+export const memoryIndexNames = Object.keys(memoryIndexes) as Array<keyof typeof memoryIndexes>;
+
+export async function inspectMemoryTables(
+  db: MemoryDatabase,
+): Promise<{ present: string[]; missing: string[]; missingIndexes: string[] }> {
   assertPostgres(db);
   const found = rowsOf(
     await db.execute(sql`select table_name from information_schema.tables where table_schema = 'public'`),
   ).map((row) => String(row.table_name));
+  const indexes = rowsOf(
+    await db.execute(sql`select indexname from pg_indexes where schemaname = 'public'`),
+  ).map((row) => String(row.indexname));
   const present = memoryTableNames.filter((name) => found.includes(name));
   const missing = memoryTableNames.filter((name) => !found.includes(name));
-  return { present: [...present], missing: [...missing] };
+  const missingIndexes = memoryIndexNames.filter((name) => !indexes.includes(name));
+  return { present: [...present], missing: [...missing], missingIndexes };
 }
 
 export async function ensureMemoryTables(db: MemoryDatabase): Promise<void> {
   assertPostgres(db);
   for (const statement of ensureStatements) await db.execute(statement);
+  for (const statement of Object.values(memoryIndexes)) await db.execute(statement);
+}
+
+function isoTime(value: unknown): string {
+  return new Date(String(value)).toISOString();
+}
+
+function commitFrom(row: Record<string, unknown>): CommitRow {
+  return {
+    id: String(row.id),
+    parentId: row.parent_id == null ? null : String(row.parent_id),
+    actor: String(row.actor) as Actor,
+    message: String(row.message),
+    createdAt: isoTime(row.created_at),
+    fileIds: textArray(row.file_ids),
+  };
+}
+
+/**
+ * Newest first, by following parents from the head. Two commits can share a
+ * timestamp, so time alone cannot order them; the parent chain can. A commit
+ * the walk does not reach (there should be none) is appended by time.
+ */
+function inLineage(commits: CommitRow[]): CommitRow[] {
+  const byId = new Map(commits.map((commit) => [commit.id, commit]));
+  const parents = new Set(commits.map((commit) => commit.parentId).filter((id): id is string => id !== null));
+  const head = commits.find((commit) => !parents.has(commit.id));
+  const ordered: CommitRow[] = [];
+  const seen = new Set<string>();
+  for (let cursor = head; cursor && !seen.has(cursor.id); cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined) {
+    seen.add(cursor.id);
+    ordered.push(cursor);
+  }
+  const rest = commits.filter((commit) => !seen.has(commit.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return [...ordered, ...rest];
 }
 
 function revisionFrom(row: Record<string, unknown>, committedAt: string): FileRevision {
@@ -273,46 +328,40 @@ export function createPort(db: MemoryDatabase): MemoryPort {
       });
     },
     async log(userId) {
-      const commits = rowsOf(
+      const rows = rowsOf(
         await db.execute(sql`
-          select id, parent_id, actor, message, created_at
-          from mmo_commit where user_id = ${userId}
-          order by created_at desc
+          select c.id, c.parent_id, c.actor, c.message, c.created_at,
+            coalesce(array_agg(r.file_id order by r.file_id) filter (where r.file_id is not null), '{}') as file_ids
+          from mmo_commit c
+          left join mmo_file_revision r on r.user_id = c.user_id and r.commit_id = c.id
+          where c.user_id = ${userId}
+          group by c.id, c.parent_id, c.actor, c.message, c.created_at
         `),
-      );
-      const result: CommitRow[] = [];
-      for (const row of commits) {
-        const files = rowsOf(
-          await db.execute(sql`
-            select file_id from mmo_file_revision where user_id = ${userId} and commit_id = ${String(row.id)}
-          `),
-        );
-        result.push({
-          id: String(row.id),
-          parentId: row.parent_id == null ? null : String(row.parent_id),
-          actor: String(row.actor) as Actor,
-          message: String(row.message),
-          createdAt: new Date(String(row.created_at)).toISOString(),
-          fileIds: files.map((file) => String(file.file_id)),
-        });
-      }
-      return result;
+      ).map(commitFrom);
+      return inLineage(rows);
     },
     async getCommit(userId, commitId) {
-      const logRows = await this.log(userId);
-      return logRows.find((row) => row.id === commitId) ?? null;
+      const row = rowsOf(
+        await db.execute(sql`
+          select c.id, c.parent_id, c.actor, c.message, c.created_at,
+            coalesce(array_agg(r.file_id order by r.file_id) filter (where r.file_id is not null), '{}') as file_ids
+          from mmo_commit c
+          left join mmo_file_revision r on r.user_id = c.user_id and r.commit_id = c.id
+          where c.user_id = ${userId} and c.id = ${commitId}
+          group by c.id, c.parent_id, c.actor, c.message, c.created_at
+        `),
+      )[0];
+      return row ? commitFrom(row) : null;
     },
     async revisionsInCommit(userId, commitId) {
-      const commit = rowsOf(
-        await db.execute(sql`select created_at from mmo_commit where user_id = ${userId} and id = ${commitId}`),
-      )[0];
-      if (!commit) return [];
-      const at = new Date(String(commit.created_at)).toISOString();
       return rowsOf(
         await db.execute(sql`
-          select * from mmo_file_revision where user_id = ${userId} and commit_id = ${commitId}
+          select r.*, c.created_at from mmo_file_revision r
+          join mmo_commit c on c.id = r.commit_id and c.user_id = r.user_id
+          where r.user_id = ${userId} and r.commit_id = ${commitId}
+          order by r.file_id
         `),
-      ).map((row) => revisionFrom(row, at));
+      ).map((row) => revisionFrom(row, isoTime(row.created_at)));
     },
     async headFiles(userId) {
       return rowsOf(
@@ -322,40 +371,44 @@ export function createPort(db: MemoryDatabase): MemoryPort {
           join mmo_file_revision r on r.revision_id = h.revision_id and r.user_id = h.user_id
           join mmo_commit c on c.id = r.commit_id and c.user_id = h.user_id
           where h.user_id = ${userId}
+          order by r.file_id
         `),
-      ).map((row) => revisionFrom(row, new Date(String(row.created_at)).toISOString()));
+      ).map((row) => revisionFrom(row, isoTime(row.created_at)));
     },
     async headFile(userId, fileId) {
-      const files = await this.headFiles(userId);
-      return files.find((file) => file.fileId === fileId) ?? null;
+      const row = rowsOf(
+        await db.execute(sql`
+          select r.*, c.created_at
+          from mmo_head h
+          join mmo_file_revision r on r.revision_id = h.revision_id and r.user_id = h.user_id
+          join mmo_commit c on c.id = r.commit_id and c.user_id = h.user_id
+          where h.user_id = ${userId} and h.file_id = ${fileId}
+        `),
+      )[0];
+      return row ? revisionFrom(row, isoTime(row.created_at)) : null;
     },
     async fileAsOf(userId, commitId, fileId) {
-      const commits = rowsOf(
-        await db.execute(sql`select id, parent_id, created_at from mmo_commit where user_id = ${userId}`),
-      );
-      const byId = new Map(commits.map((row) => [String(row.id), row]));
-      if (!byId.has(commitId)) return null;
-      const lineage: string[] = [];
-      let cursor: string | null = commitId;
-      const seen = new Set<string>();
-      while (cursor && !seen.has(cursor)) {
-        seen.add(cursor);
-        lineage.push(cursor);
-        const row = byId.get(cursor);
-        cursor = row?.parent_id == null ? null : String(row.parent_id);
-      }
-      const revisions = rowsOf(
+      // Walk from the commit to the root and take the nearest revision of the
+      // file. The depth bound stops the walk if a parent chain ever loops.
+      const row = rowsOf(
         await db.execute(sql`
-          select r.*, c.created_at from mmo_file_revision r
-          join mmo_commit c on c.id = r.commit_id and c.user_id = r.user_id
-          where r.user_id = ${userId} and r.file_id = ${fileId}
+          with recursive lineage (id, parent_id, depth) as (
+            select id, parent_id, 0 from mmo_commit where user_id = ${userId} and id = ${commitId}
+            union all
+            select c.id, c.parent_id, l.depth + 1
+            from mmo_commit c
+            join lineage l on c.id = l.parent_id
+            where c.user_id = ${userId} and l.depth < 1000000
+          )
+          select r.*, c.created_at
+          from lineage l
+          join mmo_file_revision r on r.user_id = ${userId} and r.commit_id = l.id and r.file_id = ${fileId}
+          join mmo_commit c on c.user_id = ${userId} and c.id = l.id
+          order by l.depth
+          limit 1
         `),
-      );
-      for (const ancestor of lineage) {
-        const row = revisions.find((revision) => String(revision.commit_id) === ancestor);
-        if (row) return revisionFrom(row, new Date(String(row.created_at)).toISOString());
-      }
-      return null;
+      )[0];
+      return row ? revisionFrom(row, isoTime(row.created_at)) : null;
     },
     async openSession(userId, sessionId, openedAt) {
       const existing = await this.readSession(userId, sessionId);
