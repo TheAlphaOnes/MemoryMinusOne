@@ -3,11 +3,12 @@
  * question names the file that should come back. Keyword questions reuse a word
  * from the fact; paraphrase questions deliberately do not.
  */
+import type { DurableSector, Kind } from "../src/index.ts";
 
 export type Fact = {
   fileId: string;
-  sector: string;
-  kind: string;
+  sector: DurableSector;
+  kind: Kind;
   facts: string[];
   aliases: string[];
 };

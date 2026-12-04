@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createMemory, formulaDecisionPlugin, inspectMemoryTables } from "../src/index.ts";
 import { parseMarkdown, renderMarkdown } from "../src/utilities/index.ts";
 import { textModel, vectorModel } from "./fakes.ts";
-import { closeAll, setup } from "./harness.ts";
+import { closeAll, committed, setup, toolCall } from "./harness.ts";
 
 afterAll(closeAll);
 
@@ -70,9 +70,9 @@ describe("files and history", () => {
     });
     const current = await user.files.read("dining");
     expect(current.facts[0]).toContain("2026-09-20");
-    const previous = await user.history.show(stored.commitId, "dining");
+    const previous = await user.history.show(committed(stored), "dining");
     expect(previous.files[0]?.facts[0]).toContain("2026-09-15");
-    const diff = await user.history.diff(corrected.commitId);
+    const diff = await user.history.diff(committed(corrected));
     expect(diff.changes[0]?.before?.facts[0]).toContain("2026-09-15");
     expect(diff.changes[0]?.after?.facts[0]).toContain("2026-09-20");
     await expect(user.decisions.apply({
@@ -133,10 +133,10 @@ describe("tools", () => {
     const before = (await user.history.log()).length;
     const tools = user.tools();
     expect(Object.keys(tools).sort()).toEqual(["diff", "grep", "list", "log", "read", "show", "todo_list", "todo_read"]);
-    const grep = await tools.grep?.execute?.({ query: "pasta" }, { toolCallId: "1", messages: [], abortSignal: undefined as never });
+    const grep = await tools.grep?.execute?.({ query: "pasta" }, toolCall);
     expect(Array.isArray(grep) && grep[0]?.fileId).toBe("dining");
     expect((await user.history.log()).length).toBe(before);
-    const empty = await tools.grep?.execute?.({ query: "" }, { toolCallId: "2", messages: [], abortSignal: undefined as never });
+    const empty = await tools.grep?.execute?.({ query: "" }, toolCall);
     expect(empty).toEqual({ error: "invalid_query" });
   });
 });

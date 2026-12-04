@@ -1,9 +1,8 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { closeAll, setup } from "./harness.ts";
+import { closeAll, setup, toolCall as call } from "./harness.ts";
 
 afterAll(closeAll);
 
-const call = { toolCallId: "1", messages: [], abortSignal: undefined as never };
 
 describe("user isolation", () => {
   it("keeps two users apart on every read path", async () => {

@@ -12,5 +12,7 @@ export type {
 } from "./decision/index.js";
 export type { DreamMode } from "./dream/index.js";
 export type { MemoryCode } from "./errors.js";
+export type { MemoryTools } from "./tools/index.js";
 export type { EmbeddingModel, LanguageModel } from "./model.js";
 export { durableSectors, sessionSector } from "./utilities/index.js";
+export type { DurableSector, Kind, Sector } from "./utilities/index.js";
