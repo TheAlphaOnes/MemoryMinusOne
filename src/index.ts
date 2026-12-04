@@ -1,7 +1,7 @@
 export { ensureMemoryTables, inspectMemoryTables, memoryIndexNames, memoryTableNames } from "./adapter/index.js";
 export { memoryTables } from "./adapter/tables.js";
 export { createMemory } from "./create-memory.js";
-export { formulaDecisionPlugin, llmDecisionPlugin, systemOneDecisionPlugin } from "./decision/index.js";
+export { formulaDecisionPlugin, layaDecisionModel, llmDecisionPlugin, systemOneDecisionPlugin } from "./decision/index.js";
 export { MemoryError, memoryCodes } from "./errors.js";
 export type {
   DecisionInput,

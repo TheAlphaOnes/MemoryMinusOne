@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { MemoryError } from "../errors.js";
 import type { LanguageModel } from "../model.js";
 import { askJson } from "../model.js";
@@ -99,29 +100,45 @@ export function llmDecisionPlugin(): DecisionPlugin {
   };
 }
 
+/** The decision model this library is tuned against, served by Ollama. */
+export const layaDecisionModel = "laya:421m-typed-decisions-mlx-fp16";
+
 /**
  * A decision model answers choice, yes/no, and scoring questions. It has no
  * decoder, so it cannot write facts: it routes, and the caller supplies the
  * text. See https://docs.ollama.com/api/systemone.
  */
 export type SystemOneDecisionOptions = {
-  /** The decision model, for example `laya:421m-typed-decisions-mlx-fp16`. */
-  model: string;
-  /** Defaults to the local Ollama server. */
+  /** The decision model. Defaults to laya, `laya:421m-typed-decisions-mlx-fp16`. */
+  model?: string;
+  /** Defaults to the local Ollama server, `http://127.0.0.1:11434`. */
   baseUrl?: string;
-  /** Below this sector confidence the plugin defers rather than guesses. */
+  /** Below this sector confidence the plugin defers rather than guesses. Defaults to 0.25. */
   minConfidence?: number;
   /** How to name the file. Defaults to a slug of the first few words. */
   fileId?: (input: DecisionInput) => string;
   /** What to store. Defaults to the input text as a single fact. */
   facts?: (input: DecisionInput) => string[];
+  /**
+   * The file a correction replaces. A decision model can say "this corrects
+   * something" but cannot name what, so without this a correction has no
+   * target.
+   */
+  supersedes?: (input: DecisionInput) => string | undefined;
+  /**
+   * What to do with a correction that has no target. `defer` (the default)
+   * waits for a caller who can name one; `store` files it as new memory.
+   */
+  correctionWithoutTarget?: "defer" | "store";
+  /** The fetch to call the server with. Defaults to the global fetch. */
+  fetch?: typeof fetch;
 };
 
 /**
  * The option names are what the model reads, so they are plain words. Paths
  * like `knowledge/preferences/` scored far worse in testing.
  */
-const sectorChoices: Record<string, { sector: DurableSector; description: string }> = {
+const sectorChoices = {
   person: { sector: "entities/people/", description: "A person the user knows" },
   organization: { sector: "entities/orgs/", description: "A company or institution" },
   fact: { sector: "knowledge/facts/", description: "A general fact about the world" },
@@ -132,7 +149,9 @@ const sectorChoices: Record<string, { sector: DurableSector; description: string
   weekly: { sector: "timeline/weekly/", description: "An event spanning a week" },
   active_work: { sector: "workstreams/active/", description: "Work currently in progress" },
   done_work: { sector: "workstreams/completed/", description: "Work already finished" },
-};
+} as const satisfies Record<string, { sector: DurableSector; description: string }>;
+
+type SectorChoice = keyof typeof sectorChoices;
 
 const sectorCriteria = Object.fromEntries(
   Object.entries(sectorChoices).map(([name, entry]) => [name, entry.description]),
@@ -145,74 +164,74 @@ const actionDescriptions = {
   defer: "Not sure yet",
 };
 
-type SystemOneAnswer = {
-  type?: string;
-  choice?: string;
-  confidence?: number;
-};
+const answerSchema = z.object({
+  answers: z.object({
+    action: z.object({ choice: z.enum(["store", "correct", "drop", "defer"]) }),
+    sector: z.object({ choice: z.string(), confidence: z.number().min(0).max(1).optional() }),
+  }),
+});
 
-export function systemOneDecisionPlugin(options: SystemOneDecisionOptions): DecisionPlugin {
-  const baseUrl = options.baseUrl ?? "http://127.0.0.1:11434";
+export function systemOneDecisionPlugin(options: SystemOneDecisionOptions = {}): DecisionPlugin {
+  const model = options.model ?? layaDecisionModel;
+  const endpoint = `${(options.baseUrl ?? "http://127.0.0.1:11434").replace(/\/+$/, "")}/v1/systemone`;
   const minConfidence = options.minConfidence ?? 0.25;
+  const send = options.fetch ?? fetch;
 
   return {
     async decide(input) {
-      const response = await fetch(`${baseUrl}/v1/systemone`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: options.model,
-          state: input.text,
-          questions: {
-            action: {
-              type: "choice",
-              instructions: "What should happen to this statement?",
-              criteria: actionDescriptions,
+      let response: Response;
+      try {
+        response = await send(endpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model,
+            state: input.text,
+            questions: {
+              action: { type: "choice", instructions: "What should happen to this statement?", criteria: actionDescriptions },
+              sector: { type: "choice", instructions: "Where should this be filed?", criteria: sectorCriteria },
             },
-            sector: {
-              type: "choice",
-              instructions: "Where should this be filed?",
-              criteria: sectorCriteria,
-            },
-          },
-        }),
-      });
+          }),
+        });
+      } catch (error) {
+        // The server being down is not a malformed ticket. It is reported as
+        // the transport failure it is, with the address that was tried.
+        throw new Error(`systemone request to ${endpoint} failed`, { cause: error });
+      }
       if (!response.ok) {
-        throw new MemoryError("invalid_ticket", `systemone returned ${response.status}`);
+        const detail = (await response.text().catch(() => "")).slice(0, 200);
+        throw new Error(`systemone at ${endpoint} returned ${response.status}${detail ? `: ${detail}` : ""}`);
       }
 
-      const body = (await response.json()) as { answers?: Record<string, SystemOneAnswer> };
-      const action = body.answers?.action?.choice;
-      const chosen = body.answers?.sector?.choice;
-      const confidence = body.answers?.sector?.confidence ?? 0;
+      const parsed = answerSchema.safeParse(await response.json().catch(() => null));
+      if (!parsed.success) throw new MemoryError("invalid_ticket", "systemone returned an answer of the wrong shape");
+      const { action, sector: sectorAnswer } = parsed.data.answers;
+      const confidence = sectorAnswer.confidence ?? 0;
 
-      if (action !== "store" && action !== "correct" && action !== "drop" && action !== "defer") {
-        throw new MemoryError("invalid_ticket", "systemone did not return an action");
+      if (action.choice === "drop" || action.choice === "defer") {
+        return { action: action.choice, reason: `systemone chose ${action.choice}` };
       }
-      if (action === "drop" || action === "defer") {
-        return { action, reason: `systemone chose ${action}` };
-      }
-      const sector = chosen ? sectorChoices[chosen]?.sector : undefined;
-      if (!sector || !isDurableSector(sector)) {
-        throw new MemoryError("unknown_sector", chosen ?? "none");
-      }
+      if (!(sectorAnswer.choice in sectorChoices)) throw new MemoryError("unknown_sector", sectorAnswer.choice);
+      const sector = sectorChoices[sectorAnswer.choice as SectorChoice].sector;
       if (confidence < minConfidence) {
-        return {
-          action: "defer",
-          reason: `sector confidence ${confidence.toFixed(2)} is below ${minConfidence}`,
-        };
+        return { action: "defer", reason: `sector confidence ${confidence.toFixed(2)} is below ${minConfidence}` };
       }
 
-      return {
-        action,
+      const fileId = options.fileId ? options.fileId(input) : slugId(input.text.split(/\s+/).slice(0, 6).join(" "));
+      const body = {
         sector,
         type: kindForSector(sector) ?? undefined,
-        fileId: options.fileId
-          ? options.fileId(input)
-          : slugId(input.text.split(/\s+/).slice(0, 6).join(" ")),
         facts: options.facts ? options.facts(input) : [input.text],
-        reason: `systemone chose ${sector} at confidence ${confidence.toFixed(2)}`,
+        reason: `systemone chose ${action.choice} into ${sector} at confidence ${confidence.toFixed(2)}`,
       };
+      if (action.choice === "store") return { action: "store", fileId, ...body };
+
+      const target = options.supersedes?.(input);
+      if (target) return { action: "correct", supersedes: target, ...body };
+      if (options.correctionWithoutTarget === "store") {
+        return { action: "store", fileId, ...body, reason: `${body.reason}; correction with no target stored as new` };
+      }
+      return { action: "defer", reason: "systemone chose correct, but no file to correct was given" };
     },
   };
 }
