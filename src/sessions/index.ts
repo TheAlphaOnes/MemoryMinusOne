@@ -27,6 +27,7 @@ export function createSessions(port: MemoryPort) {
           "Keep identifiers verbatim.",
           JSON.stringify(input.messages),
         ].join("\n"),
+        "invalid_recap",
       );
       if (!raw || typeof raw !== "object") throw new MemoryError("invalid_recap");
       const record = raw as Record<string, unknown>;

@@ -4,12 +4,22 @@ import { readJson } from "./utilities/index.js";
 
 export type { EmbeddingModel, LanguageModel };
 
-export async function askJson(model: LanguageModel, prompt: string): Promise<unknown> {
+/**
+ * Ask for JSON and return it unparsed into any shape. A reply that holds no
+ * JSON fails with the caller's code, so a bad recap reads as invalid_recap and
+ * not as a bad ticket. A failed model call is not caught: a network error is
+ * not a malformed answer.
+ */
+export async function askJson(
+  model: LanguageModel,
+  prompt: string,
+  code: "invalid_ticket" | "invalid_dream" | "invalid_recap" | "invalid_profile",
+): Promise<unknown> {
   const result = await generateText({ model, prompt });
   try {
     return readJson(result.text);
   } catch {
-    throw new MemoryError("invalid_ticket", "model did not return json");
+    throw new MemoryError(code, "model did not return json");
   }
 }
 

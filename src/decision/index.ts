@@ -92,6 +92,7 @@ export function llmDecisionPlugin(): DecisionPlugin {
           `Session: ${JSON.stringify(ctx.session)}`,
           `Text: ${input.text}`,
         ].join("\n"),
+        "invalid_ticket",
       );
       return parseTicket(raw);
     },

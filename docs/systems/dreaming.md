@@ -63,6 +63,10 @@ Each operation that passes validation becomes one commit, actor `dream`, message
 
 `toSector` on a move has to be a real sector, and the kind of `toId` has to match that sector. Moving a transfer detail from a person to a workstream means `toSector` is `workstreams/active/` (or `completed`) and `toId` is a workstream file. If `toId` does not exist, the commit creates it in that sector. Creating a file in the wrong sector fails the operation and skips it. One bad operation does not roll back the operations already committed. The dream returns which operations committed and which failed validation. The caller can look at `history.log`.
 
+Two kinds of failure are kept apart. A reply that does not parse into the union (not JSON, not a list, an unknown op, a missing or mistyped field) refuses the whole dream with `invalid_dream`, and nothing is written: the model did not follow the contract, so none of its answer is trusted. An operation that parses but cannot be applied (an unknown file, an op the mode does not allow, a fact the source does not hold) is skipped and reported in `rejected` with its code. A failed model call is neither: the provider's error reaches the caller.
+
+A move needs two different files, and an existing `toId` must already be in `toSector`: a move adds a fact, it does not relocate the file that receives it. A rollup may replace an earlier weekly file. It may not overwrite a file in another sector that happens to share the id.
+
 `drop` of a file is not the decision action `drop`. Decision `drop` means "do not store this new text". Dream `drop` means "this stored file leaves `HEAD`". The names collide on purpose in English and differ in the type.
 
 ## What the model is not allowed to do
