@@ -165,6 +165,8 @@ export class MmoProvider {
               minConfidence: this.decision.minConfidence,
               fileId: () => fileId,
               facts: () => [fact],
+              // Nothing exists yet to correct, so a correction is a store here.
+              correctionWithoutTarget: "store",
             });
             const ticket = await user.decisions.decide(
               { source: "turn", text: fact, sessionId: session.sessionId },
@@ -174,8 +176,7 @@ export class MmoProvider {
               dropped += 1;
               continue;
             }
-            // Nothing exists yet to correct, so a correction is a store here.
-            await user.decisions.apply({ ...ticket, action: "store" });
+            await user.decisions.apply(ticket);
           } else {
             await user.decisions.apply({
               action: "store",

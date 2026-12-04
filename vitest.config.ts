@@ -10,7 +10,8 @@ export default defineConfig({
   test: {
     environment: "node",
     // The benchmark needs a live Ollama server. Run it with `pnpm bench`.
-    exclude: ["bench/**", "**/node_modules/**"],
+    // Live tests need a local model server. Run them with `pnpm test:laya`.
+    exclude: ["bench/**", "**/node_modules/**", ...(process.env.MMO_LIVE ? [] : ["test/**/*.live.test.ts"])],
     testTimeout: remote ? 180_000 : 30_000,
     hookTimeout: remote ? 180_000 : 30_000,
     // A remote server is one shared database, and every test resets it by
