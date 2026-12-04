@@ -56,6 +56,8 @@ export function createSessions(port: MemoryPort) {
           sessionId,
           openedAt: null as string | null,
           writtenAt: null as string | null,
+          fromMessageId: null as string | null,
+          toMessageId: null as string | null,
           anchors: [] as string[],
           openLoops: [] as string[],
           identifiers: [] as string[],

@@ -168,15 +168,20 @@ const memoryIndexes = {
 
 export const memoryIndexNames = Object.keys(memoryIndexes) as Array<keyof typeof memoryIndexes>;
 
+/**
+ * Looks in the schema unqualified names resolve to, which is where
+ * ensureMemoryTables creates them. A connection with a search_path other than
+ * public sees its own tables, not public's.
+ */
 export async function inspectMemoryTables(
   db: MemoryDatabase,
 ): Promise<{ present: string[]; missing: string[]; missingIndexes: string[] }> {
   assertPostgres(db);
   const found = rowsOf(
-    await db.execute(sql`select table_name from information_schema.tables where table_schema = 'public'`),
+    await db.execute(sql`select table_name from information_schema.tables where table_schema = current_schema()`),
   ).map((row) => String(row.table_name));
   const indexes = rowsOf(
-    await db.execute(sql`select indexname from pg_indexes where schemaname = 'public'`),
+    await db.execute(sql`select indexname from pg_indexes where schemaname = current_schema()`),
   ).map((row) => String(row.indexname));
   const present = memoryTableNames.filter((name) => found.includes(name));
   const missing = memoryTableNames.filter((name) => !found.includes(name));
