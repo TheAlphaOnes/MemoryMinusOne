@@ -1,4 +1,5 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import type { EmbeddingModel } from "ai";
 
 /**
  * Ollama serves an OpenAI-compatible API on /v1, which is enough for the
@@ -12,7 +13,7 @@ export const ollama = createOpenAICompatible({
   baseURL: `${baseUrl}/v1`,
 });
 
-export const embeddingModel = ollama.embeddingModel(
+export const embeddingModel: EmbeddingModel = ollama.embeddingModel(
   process.env.OLLAMA_EMBED_MODEL ?? "embeddinggemma-2:270m",
 );
 

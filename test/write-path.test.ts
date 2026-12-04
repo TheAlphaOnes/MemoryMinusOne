@@ -23,14 +23,14 @@ describe("write path", () => {
 
   it("refuses to store over a file that already exists", async () => {
     const { user } = await setup();
-    const ticket = {
+    const ticket: DecisionTicket = {
       action: "store",
       sector: "knowledge/facts/",
       type: "fact",
       fileId: "one",
       facts: ["First."],
       reason: "first",
-    } as const;
+    };
     await user.decisions.apply(ticket);
     await expect(user.decisions.apply({ ...ticket, facts: ["Second."] })).rejects.toMatchObject({
       code: "file_exists",
