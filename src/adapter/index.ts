@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
-import { randomBytes } from "node:crypto";
 import { MemoryError } from "../errors.js";
+import { newId } from "../utilities/index.js";
 import type {
   Actor,
   CommitFile,
@@ -58,10 +58,6 @@ function numberArray(value: unknown): number[] {
 
 function jsonParam(value: unknown): Statement {
   return sql`${JSON.stringify(value)}::jsonb`;
-}
-
-function id(): string {
-  return randomBytes(4).toString("hex");
 }
 
 function now(): string {
@@ -247,14 +243,14 @@ export function createPort(db: MemoryDatabase): MemoryPort {
       return db.transaction(async (tx) => {
         await tx.execute(sql`select id from mmo_user where id = ${input.userId} for update`);
         const parentId = await headCommitId(input.userId, tx);
-        const commitId = id();
+        const commitId = newId();
         const createdAt = now();
         await tx.execute(sql`
           insert into mmo_commit (id, user_id, parent_id, actor, message, created_at)
           values (${commitId}, ${input.userId}, ${parentId}, ${input.actor}, ${input.message}, ${createdAt})
         `);
         for (const file of input.files) {
-          const revisionId = id();
+          const revisionId = newId();
           await tx.execute(sql`
             insert into mmo_file_revision (
               revision_id, commit_id, user_id, file_id, path, kind, aliases, facts, links, removed
@@ -483,7 +479,7 @@ export function createPort(db: MemoryDatabase): MemoryPort {
     async insertDecision(input) {
       await db.execute(sql`
         insert into mmo_decision (id, user_id, action, reason, ticket, commit_id, created_at)
-        values (${id()}, ${input.userId}, ${input.action}, ${input.reason}, ${jsonParam(input.ticket)}, ${input.commitId}, ${input.createdAt})
+        values (${newId()}, ${input.userId}, ${input.action}, ${input.reason}, ${jsonParam(input.ticket)}, ${input.commitId}, ${input.createdAt})
       `);
     },
   };

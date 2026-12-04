@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { MemoryError } from "../errors.js";
 
@@ -73,6 +74,15 @@ export function parseMarkdown(markdown: string): FileBody {
     else facts.push(text);
   }
   return { id, kind, aliases, facts, links };
+}
+
+/**
+ * A row id: 128 random bits as hex. Commit, revision, and decision ids are
+ * primary keys shared by every user, so they need enough width that a
+ * collision, which would abort the write, is not a practical concern.
+ */
+export function newId(): string {
+  return randomBytes(16).toString("hex");
 }
 
 export function slugId(title: string): string {

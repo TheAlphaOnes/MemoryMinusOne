@@ -1,6 +1,6 @@
-import { randomBytes } from "node:crypto";
 import { MemoryError } from "../errors.js";
 import type { MemoryPort } from "../port/index.js";
+import { newId } from "../utilities/index.js";
 
 export function createTodos(port: MemoryPort) {
   return {
@@ -19,7 +19,7 @@ export function createTodos(port: MemoryPort) {
       if (input.title.trim().length === 0) throw new MemoryError("invalid_todo");
       const stamp = new Date().toISOString();
       const todo = {
-        id: randomBytes(4).toString("hex"),
+        id: newId(),
         title: input.title,
         body: input.body ?? "",
         owner: input.owner,
