@@ -141,6 +141,15 @@ All writes go through four calls. Your application decides when to make them.
 
 ### Deciding what to keep
 
+`screen` is a free first pass: no model, no query. It turns away messages with nothing to remember ("ok thanks!", "haha", "bye") so they never cost a model call:
+
+```ts
+const text = "ok thanks!";
+if (user.decisions.screen(text).keep) {
+  const ticket = await user.decisions.decide({ source: "turn", text });
+}
+```
+
 `decide` asks a plugin for a ticket and never writes. `apply` validates the ticket and commits it, or refuses with a typed error. Three plugins ship:
 
 ```ts

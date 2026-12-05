@@ -237,3 +237,40 @@ export function parseTicket(value: unknown): ParsedTicket {
 export function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
+
+/**
+ * Words that carry no memory on their own: greetings, acknowledgements,
+ * laughter, hesitation, and the glue words around them. A message made only
+ * of these has nothing to file.
+ */
+const filler = new Set(
+  (
+    "hi hello hey heya hiya yo sup howdy hii hiii " +
+    "thanks thank thx ty tysm cheers welcome np " +
+    "ok okay okey k kk okk alright fine sure right " +
+    "yes yeah yea yep yup ya no nope nah " +
+    "cool nice great good awesome perfect amazing sweet neat lovely " +
+    "lol lmao lmfao rofl haha hahaha hehe heh xd " +
+    "hmm hm hmmm um umm uh uhh oh ohh ah ahh aha wow whoa oops " +
+    "bye goodbye cya later night morning evening afternoon gn gm " +
+    "please pls plz sorry got it gotcha see sounds makes sense noted done " +
+    "i me you u it that this so and too very much really just a an the is was"
+  ).split(" "),
+);
+
+export type ScreenResult = { keep: true } | { keep: false; reason: "empty" | "no_content" };
+
+/**
+ * A free first pass before decide: no model, no query. It only turns away a
+ * message that holds nothing to remember (empty, or nothing but filler such
+ * as "ok thanks!" or "haha nice"). Anything with a content word is kept and
+ * left for decide to judge, because dropping a real memory here would be
+ * silent and permanent, while letting small talk through only costs one
+ * decide call.
+ */
+export function screenText(text: string): ScreenResult {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (words.length === 0) return { keep: false, reason: "empty" };
+  if (words.every((word) => filler.has(word))) return { keep: false, reason: "no_content" };
+  return { keep: true };
+}

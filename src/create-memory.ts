@@ -12,6 +12,7 @@ import { createTodos } from "./todos/index.js";
 import { createTools } from "./tools/index.js";
 import { createUsers } from "./users/index.js";
 import { createVersioning } from "./versioning/index.js";
+import { screenText } from "./utilities/index.js";
 
 export function createMemory(options: {
   db: MemoryDatabase;
@@ -61,6 +62,8 @@ export function createMemory(options: {
           ) => search.combined(userId, query, opts),
         },
         decisions: {
+          /** Free and synchronous: whether the text holds anything worth sending to decide. */
+          screen: (text: string) => screenText(text),
           decide: (
             input: { source: "turn" | "session" | "developer"; text: string; sessionId?: string; occurredAt?: string },
             call?: { model?: LanguageModel; plugin?: DecisionPlugin },
