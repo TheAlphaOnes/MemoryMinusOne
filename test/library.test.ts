@@ -43,7 +43,6 @@ describe("files and history", () => {
     await user.decisions.apply({
       action: "store",
       sector: "entities/people/",
-      type: "person",
       fileId: "maya",
       facts: ["Partner."],
       aliases: ["my gf", "romantic partner"],
@@ -52,7 +51,6 @@ describe("files and history", () => {
     const stored = await user.decisions.apply({
       action: "store",
       sector: "knowledge/preferences/",
-      type: "preference",
       fileId: "dining",
       aliases: ["food", "lunch", "restaurants", "takeout", "delivery", "dining"],
       facts: ["**Pasta:** Loves pasta; stated on 2026-09-15."],
@@ -78,7 +76,6 @@ describe("files and history", () => {
     await expect(user.decisions.apply({
       action: "store",
       sector: "knowledge/facts/",
-      type: "fact",
       fileId: "orphan",
       facts: ["no"],
       links: ["missing"],
@@ -93,7 +90,6 @@ describe("lexical search", () => {
     await user.decisions.apply({
       action: "store",
       sector: "entities/people/",
-      type: "person",
       fileId: "maya",
       facts: ["A person."],
       aliases: ["Maya", "my gf", "romantic partner"],
@@ -102,7 +98,6 @@ describe("lexical search", () => {
     await user.decisions.apply({
       action: "store",
       sector: "knowledge/preferences/",
-      type: "preference",
       fileId: "dining",
       facts: ["**Pasta:** Loves pasta; stated on 2026-09-15."],
       aliases: ["food", "lunch", "restaurants", "takeout", "delivery", "dining"],
@@ -124,7 +119,6 @@ describe("tools", () => {
     await user.decisions.apply({
       action: "store",
       sector: "knowledge/preferences/",
-      type: "preference",
       fileId: "dining",
       facts: ["Loves pasta."],
       aliases: ["takeout"],
@@ -150,7 +144,6 @@ describe("decision", () => {
         ticket: {
           action: "store",
           sector: "knowledge/preferences",
-          type: "preference",
           title: "Dining",
           facts: ["Loves pasta."],
           aliases: ["pasta", "takeout"],
@@ -171,7 +164,7 @@ describe("decision", () => {
     await user.decisions.apply({ action: "drop", reason: "not worth keeping" });
     expect((await user.history.log()).length).toBe(1);
     await expect(
-      user.decisions.apply({ action: "store", sector: "sessions/", type: "session", facts: ["no"], reason: "no" }),
+      user.decisions.apply({ action: "store", sector: "sessions/", facts: ["no"], reason: "no" }),
     ).rejects.toMatchObject({ code: "invalid_ticket" });
     const model = textModel(JSON.stringify({ action: "drop", reason: "model said no" }));
     const fromModel = await user.decisions.decide({ source: "turn", text: "noise" }, { model, plugin: (await import("../src/index.ts")).llmDecisionPlugin() });
@@ -221,7 +214,6 @@ describe("embeddings", () => {
     await user.decisions.apply({
       action: "store",
       sector: "knowledge/preferences/",
-      type: "preference",
       fileId: "dining",
       facts: ["Loves pasta."],
       aliases: ["takeout", "dining"],
@@ -245,7 +237,6 @@ describe("dreaming", () => {
     await user.decisions.apply({
       action: "store",
       sector: "entities/people/",
-      type: "person",
       fileId: "sam",
       facts: ["Pending transfer of 40."],
       reason: "person",
@@ -253,7 +244,6 @@ describe("dreaming", () => {
     await user.decisions.apply({
       action: "store",
       sector: "workstreams/active/",
-      type: "workstream",
       fileId: "move",
       facts: ["The move."],
       reason: "work",
@@ -275,7 +265,6 @@ describe("dreaming", () => {
     await user.decisions.apply({
       action: "store",
       sector: "knowledge/facts/",
-      type: "fact",
       fileId: "story",
       facts: ["A long story about one dinner that should become a trait."],
       reason: "story",
@@ -289,7 +278,6 @@ describe("dreaming", () => {
     await user.decisions.apply({
       action: "store",
       sector: "knowledge/facts/",
-      type: "fact",
       fileId: "code",
       facts: ["The gate code is 1234."],
       reason: "secret",
@@ -305,7 +293,6 @@ describe("dreaming", () => {
     await user.decisions.apply({
       action: "store",
       sector: "knowledge/facts/",
-      type: "fact",
       fileId: "fee",
       facts: ["The travel fee was refunded."],
       reason: "claim",

@@ -14,7 +14,6 @@ describe("user isolation", () => {
     await ada.decisions.apply({
       action: "store",
       sector: "knowledge/preferences/",
-      type: "preference",
       fileId: "dining",
       facts: ["Ada loves pasta."],
       aliases: ["pasta", "takeout"],
@@ -23,7 +22,6 @@ describe("user isolation", () => {
     await bob.decisions.apply({
       action: "store",
       sector: "knowledge/preferences/",
-      type: "preference",
       fileId: "dining",
       facts: ["Bob loves sushi."],
       aliases: ["sushi", "takeout"],
@@ -33,7 +31,6 @@ describe("user isolation", () => {
     await ada.decisions.apply({
       action: "store",
       sector: "entities/people/",
-      type: "person",
       fileId: "maya",
       facts: ["Ada's partner."],
       aliases: ["maya"],

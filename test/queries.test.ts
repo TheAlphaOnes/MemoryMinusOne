@@ -31,7 +31,7 @@ function counting(db: MemoryDatabase): { db: MemoryDatabase; reset: () => number
 }
 
 async function grow(user: Awaited<ReturnType<typeof setup>>["user"], commits: number) {
-  await user.decisions.apply({ action: "store", sector: "knowledge/facts/", type: "fact", fileId: "counter", facts: ["0"], reason: "start" });
+  await user.decisions.apply({ action: "store", sector: "knowledge/facts/", fileId: "counter", facts: ["0"], reason: "start" });
   const ids: string[] = [];
   for (let index = 1; index < commits; index += 1) {
     ids.push(committed(await user.decisions.apply({ action: "correct", supersedes: "counter", facts: [String(index)], reason: `step ${index}` })));
@@ -76,7 +76,7 @@ describe("port queries", () => {
   it("finds a file as of any commit along a long chain, including commits that did not touch it", async () => {
     const { user } = await setup();
     const ids = await grow(user, 30);
-    await user.decisions.apply({ action: "store", sector: "knowledge/facts/", type: "fact", fileId: "other", facts: ["Unrelated."], reason: "other file" });
+    await user.decisions.apply({ action: "store", sector: "knowledge/facts/", fileId: "other", facts: ["Unrelated."], reason: "other file" });
     const log = await user.history.log();
     const unrelated = log[0]?.id ?? "";
     expect((await user.history.show(unrelated, "counter")).files[0]?.facts).toEqual(["29"]);
