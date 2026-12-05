@@ -148,6 +148,15 @@ export type SystemOneDecisionOptions = {
   sectors?: readonly DurableSector[];
   /** The fetch to call the server with. Defaults to the global fetch. */
   fetch?: typeof fetch;
+  /**
+   * How many times to retry a rate limit (429) or a server error (5xx) before
+   * giving up. Hosted services rate-limit bursts; a local server never does.
+   * Defaults to 4. Each wait doubles from retryDelayMs, or follows the
+   * server's Retry-After.
+   */
+  retries?: number;
+  /** The first wait before a retry, in milliseconds. Defaults to 500. */
+  retryDelayMs?: number;
 };
 
 /** What systemOneDecisionPlugin offers laya when the caller does not choose. */
@@ -195,6 +204,8 @@ export function systemOneDecisionPlugin(options: SystemOneDecisionOptions = {}):
   if (options.apiKey) headers.authorization = `Bearer ${options.apiKey}`;
   const minConfidence = options.minConfidence ?? 0.25;
   const send = options.fetch ?? fetch;
+  const retries = options.retries ?? 4;
+  const retryDelayMs = options.retryDelayMs ?? 500;
   const offered = new Set<DurableSector>(options.sectors ?? routedSectors);
   for (const sector of offered) if (!isDurableSector(sector)) throw new MemoryError("unknown_sector", sector);
   if (offered.size === 0) throw new MemoryError("unknown_sector", "no sectors to choose from");
@@ -203,24 +214,27 @@ export function systemOneDecisionPlugin(options: SystemOneDecisionOptions = {}):
 
   return {
     async decide(input) {
+      const request = JSON.stringify({
+        model,
+        state: input.text,
+        questions: {
+          action: { type: "choice", instructions: "What should happen to this statement?", criteria: actionDescriptions },
+          sector: { type: "choice", instructions: "Where should this be filed?", criteria: sectorCriteria },
+        },
+      });
       let response: Response;
-      try {
-        response = await send(endpoint, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            model,
-            state: input.text,
-            questions: {
-              action: { type: "choice", instructions: "What should happen to this statement?", criteria: actionDescriptions },
-              sector: { type: "choice", instructions: "Where should this be filed?", criteria: sectorCriteria },
-            },
-          }),
-        });
-      } catch (error) {
-        // The server being down is not a malformed ticket. It is reported as
-        // the transport failure it is, with the address that was tried.
-        throw new Error(`systemone request to ${endpoint} failed`, { cause: error });
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          response = await send(endpoint, { method: "POST", headers, body: request });
+        } catch (error) {
+          // The server being down is not a malformed ticket. It is reported as
+          // the transport failure it is, with the address that was tried.
+          throw new Error(`systemone request to ${endpoint} failed`, { cause: error });
+        }
+        const busy = response.status === 429 || response.status >= 500;
+        if (!busy || attempt >= retries) break;
+        const after = Number(response.headers.get("retry-after"));
+        await new Promise((resolve) => setTimeout(resolve, after > 0 ? after * 1000 : retryDelayMs * 2 ** attempt));
       }
       if (!response.ok) {
         const detail = (await response.text().catch(() => "")).slice(0, 200);
