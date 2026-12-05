@@ -323,14 +323,7 @@ export function createDecision(port: MemoryPort, versioning: Versioning, fallbac
               removed: false,
             },
           ],
-        });
-        await port.insertDecision({
-          userId,
-          action: ticket.action,
-          reason: ticket.reason,
-          ticket: { ...ticket, fileId },
-          commitId: written.commitId,
-          createdAt: new Date().toISOString(),
+          decision: { action: ticket.action, reason: ticket.reason, ticket: { ...ticket, fileId }, createdAt: new Date().toISOString() },
         });
         return written;
       }
@@ -355,14 +348,7 @@ export function createDecision(port: MemoryPort, versioning: Versioning, fallbac
             removed: false,
           },
         ],
-      });
-      await port.insertDecision({
-        userId,
-        action: ticket.action,
-        reason: ticket.reason,
-        ticket,
-        commitId: written.commitId,
-        createdAt: new Date().toISOString(),
+        decision: { action: ticket.action, reason: ticket.reason, ticket, createdAt: new Date().toISOString() },
       });
       return written;
     },
