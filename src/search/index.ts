@@ -46,7 +46,21 @@ function filterUnreliable<T extends { reliable: boolean }>(hits: T[], includeUnr
   return includeUnreliable ? hits : hits.filter((hit) => hit.reliable);
 }
 
-export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel) {
+/** How many files are embedded and stored together on a search that finds stale vectors. */
+const embedChunk = 256;
+
+export type SearchOptions = {
+  /**
+   * The most characters of a file's markdown sent to the embedding model.
+   * Embedding models have a fixed input window (often 512 to 8192 tokens) and
+   * reject anything longer, so a long file is embedded by its head. Lexical
+   * search still sees the whole file. Defaults to 8000.
+   */
+  embeddingMaxChars?: number;
+};
+
+export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel, searchOptions: SearchOptions = {}) {
+  const maxChars = searchOptions.embeddingMaxChars ?? 8000;
   return {
     async lexical(userId: string, query: string, options?: { limit?: number; includeUnreliable?: boolean }): Promise<SearchHit[]> {
       const ranked = rankLexical(query, await candidates(port, userId), options?.limit ?? 20);
@@ -72,27 +86,30 @@ export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel) 
       // A stored vector only describes the revision it was built from, so a
       // file that has been committed since has to be embedded again.
       const missing = files.filter((file) => byId.get(file.fileId)?.revisionKey !== file.key);
-      if (missing.length > 0) {
+      // Embedded and stored a chunk at a time: when a large backlog fails
+      // part way, the chunks already stored are not embedded again.
+      for (let start = 0; start < missing.length; start += embedChunk) {
+        const chunk = missing.slice(start, start + embedChunk);
         const embedded = await embedValues(
           model,
-          missing.map((file) =>
+          chunk.map((file) =>
             renderMarkdown({
               id: file.fileId,
               kind: file.kind,
               aliases: file.aliases,
               facts: file.factsText.split("\n").filter((line) => line.length > 0),
               links: [],
-            }),
+            }).slice(0, maxChars),
           ),
         );
-        const rows = missing.flatMap((file, index) => {
+        const rows = chunk.flatMap((file, index) => {
           const vector = embedded.vectors[index];
           return vector ? [{ fileId: file.fileId, modelId: embeddingModelId(model), revisionKey: file.key, vector }] : [];
         });
         await port.upsertEmbeddings(userId, rows);
         for (const row of rows) byId.set(row.fileId, row);
       }
-      const queryVector = (await embedQuery(model, query)).vector;
+      const queryVector = (await embedQuery(model, query.slice(0, maxChars))).vector;
       const hits: SearchHit[] = [];
       for (const file of files) {
         const vector = byId.get(file.fileId)?.vector;
