@@ -91,7 +91,6 @@ export interface MemoryPort {
   headFiles(userId: string): Promise<FileRevision[]>;
   headFile(userId: string, fileId: string): Promise<FileRevision | null>;
   fileAsOf(userId: string, commitId: string, fileId: string): Promise<FileRevision | null>;
-  openSession(userId: string, sessionId: string, openedAt: string): Promise<SessionRow>;
   writeSession(
     userId: string,
     sessionId: string,

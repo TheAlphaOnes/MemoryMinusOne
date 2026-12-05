@@ -135,7 +135,7 @@ All writes go through four calls. Your application decides when to make them.
 | --- | --- | --- |
 | `decisions.decide` + `decisions.apply` | One commit that stores or corrects a file, or nothing for `drop` and `defer` | Depends on the plugin |
 | `dream({ mode })` | One commit per consolidation operation | Language model |
-| `sessions.open` / `sessions.compact` | The chat's recap under `sessions/`. Never a commit, never a durable file | Language model, for `compact` |
+| `sessions.compact` | The chat's recap under `sessions/`. Never a commit, never a durable file | Language model, for `compact` |
 | `profile.refresh` | The one-pager cache (life, autonomy, voice) | Language model |
 
 ### Deciding what to keep
