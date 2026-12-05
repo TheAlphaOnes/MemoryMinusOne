@@ -63,7 +63,9 @@ One vector per current file, in `mmo_embedding`: user, file id, model id, and th
 
 The text we embed is the markdown view from [files](files.md): id, kind, aliases, facts. Aliases are in the text so a vector has a chance on `takeout` too. That does not make the embedding channel responsible for the alias hit. Lexical already has it.
 
-Commits do not embed. Vectors are written on read: each `search.embedding` (and `search.combined`) call compares every current file's stored vector key with the file's current revision, embeds the files that are missing or stale in one batch, stores those vectors, then embeds the query and ranks. The first search after a change is slower by that batch. It does not change the tree. Keeping embedding off the write path means a commit never fails, or waits, because an embedding provider is slow or down.
+Embedding models reject input past their window, which is often 512 to 8192 tokens. The text is cut to `embeddingMaxChars` characters (default 8000, set with `createMemory({ search: { embeddingMaxChars } })`), so a long file is embedded by its head and the query is cut the same way. Lexical search still reads the whole file. One user with a pasted document of 10,000+ tokens made every embedding search fail before this cap existed.
+
+Commits do not embed. Vectors are written on read: each `search.embedding` (and `search.combined`) call compares every current file's stored vector key with the file's current revision, embeds the files that are missing or stale in chunks of 256, storing each chunk as it finishes, then embeds the query and ranks. When a large backlog fails part way, the chunks already stored are kept, and the next search embeds only what is left. The first search after a change is slower by that batch. It does not change the tree. Keeping embedding off the write path means a commit never fails, or waits, because an embedding provider is slow or down.
 
 When `HEAD` moves, the next search replaces the old vector. Old revisions have no vectors. `show` does not search.
 

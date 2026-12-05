@@ -14,5 +14,6 @@ export type { DreamMode } from "./dream/index.js";
 export type { MemoryCode } from "./errors.js";
 export type { MemoryTools } from "./tools/index.js";
 export type { EmbeddingModel, LanguageModel } from "./model.js";
+export type { SearchHit, SearchOptions } from "./search/index.js";
 export { durableSectors, sessionSector } from "./utilities/index.js";
 export type { DurableSector, Kind, ScreenResult, Sector } from "./utilities/index.js";

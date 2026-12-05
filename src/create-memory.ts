@@ -6,7 +6,7 @@ import { createDream, type DreamMode } from "./dream/index.js";
 import { createFiles } from "./files/index.js";
 import type { EmbeddingModel, LanguageModel } from "./model.js";
 import { createProfile } from "./profile/index.js";
-import { createSearch } from "./search/index.js";
+import { createSearch, type SearchOptions } from "./search/index.js";
 import { createSessions, type ChatMessage } from "./sessions/index.js";
 import { createTodos } from "./todos/index.js";
 import { createTools } from "./tools/index.js";
@@ -18,12 +18,14 @@ export function createMemory(options: {
   db: MemoryDatabase;
   decision?: DecisionPlugin;
   models?: { language?: LanguageModel; embedding?: EmbeddingModel };
+  /** Search settings. See SearchOptions. */
+  search?: SearchOptions;
 }) {
   const port = createPort(options.db);
   const users = createUsers(port);
   const versioning = createVersioning(port);
   const files = createFiles(port);
-  const search = createSearch(port, options.models?.embedding);
+  const search = createSearch(port, options.models?.embedding, options.search);
   const decision = createDecision(port, versioning, options.decision);
   const sessions = createSessions(port);
   const todos = createTodos(port);
