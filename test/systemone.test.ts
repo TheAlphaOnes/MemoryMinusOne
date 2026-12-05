@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryError, layaDecisionModel, systemOneDecisionPlugin, type DecisionInput } from "../src/index.ts";
+import { MemoryError, layaDecisionModel, routedSectors, systemOneDecisionPlugin, type DecisionInput } from "../src/index.ts";
 
 type Sent = { url: string; body: Record<string, unknown> };
 
@@ -89,5 +89,29 @@ describe("systemOneDecisionPlugin", () => {
     const error = await down.decide(input, ctx).catch((caught: unknown) => caught);
     expect(error).not.toBeInstanceOf(MemoryError);
     expect(error).toMatchObject({ message: expect.stringContaining("127.0.0.1:11434"), cause: expect.any(TypeError) });
+  });
+
+  it("offers every durable sector but the timeline ones by default", async () => {
+    const { fetch, sent } = server(answer("store", "preference"));
+    await systemOneDecisionPlugin({ fetch }).decide(input, ctx);
+    const offered = Object.keys((sent[0]?.body.questions as { sector: { criteria: object } }).sector.criteria);
+    expect(offered).toEqual(["person", "organization", "fact", "preference", "decision", "conversation", "active_work", "done_work"]);
+    expect(routedSectors).not.toContain("timeline/daily/");
+    expect(routedSectors).toHaveLength(8);
+  });
+
+  it("offers the sectors the caller names, and refuses a choice it did not offer", async () => {
+    const { fetch, sent } = server(answer("store", "daily"));
+    const ticket = await systemOneDecisionPlugin({ fetch, sectors: ["timeline/daily/", "knowledge/preferences/"] }).decide(input, ctx);
+    expect(Object.keys((sent[0]?.body.questions as { sector: { criteria: object } }).sector.criteria)).toEqual(["preference", "daily"]);
+    expect(ticket).toMatchObject({ sector: "timeline/daily/", type: "timeline" });
+    await expect(systemOneDecisionPlugin({ fetch: server(answer("store", "daily")).fetch }).decide(input, ctx)).rejects.toMatchObject({
+      code: "unknown_sector",
+    });
+  });
+
+  it("refuses an empty or unknown sector list when it is built", () => {
+    expect(() => systemOneDecisionPlugin({ sectors: [] })).toThrow(expect.objectContaining({ code: "unknown_sector" }));
+    expect(() => systemOneDecisionPlugin({ sectors: ["sessions/" as never] })).toThrow(expect.objectContaining({ code: "unknown_sector" }));
   });
 });

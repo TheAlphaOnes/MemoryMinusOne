@@ -28,9 +28,10 @@ afterAll(closeAll);
 describe.skipIf(missing !== null)("laya through systemone", () => {
   const plugin = systemOneDecisionPlugin({ baseUrl, minConfidence: 0 });
 
-  // Routes laya answers consistently. Food preferences are not among them:
-  // it defers "I love pasta" and files "...tonight" under timeline/daily/.
+  // Routes laya answers consistently with the default sectors. Offered the
+  // timeline sectors too, it filed the first one under timeline/daily/.
   it.each([
+    ["I love pasta, get me some tonight", "knowledge/preferences/"],
     ["My sister Priya lives in Berlin", "entities/people/"],
     ["I work at Acme Corp", "entities/orgs/"],
     ["I decided to move to Pune next year", "knowledge/decisions/"],
