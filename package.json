@@ -13,8 +13,12 @@
       "import": "./dist/index.js"
     }
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc",
+    "prepare": "tsc",
     "typecheck": "tsc -p tsconfig.check.json",
     "test": "vitest run",
     "test:laya": "MMO_LIVE=1 vitest run test/laya.live.test.ts",
