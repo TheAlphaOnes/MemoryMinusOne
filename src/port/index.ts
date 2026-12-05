@@ -117,7 +117,14 @@ export interface MemoryPort {
   setProfile(userId: string, profile: ProfileRow): Promise<void>;
   /** Stores vectors in batches, each batch one transaction, so a large first embedding pass is a few disk syncs, not one per file. */
   upsertEmbeddings(userId: string, rows: EmbeddingRow[]): Promise<void>;
-  listEmbeddings(userId: string, modelId: string): Promise<EmbeddingRow[]>;
+  /** Which file revisions have a vector for this model. No vectors, so it stays small at any size. */
+  listEmbeddingKeys(userId: string, modelId: string): Promise<Array<{ fileId: string; revisionKey: string }>>;
+  /**
+   * One page of vectors, in file id order, after the file id given (null for
+   * the first page). Search reads vectors a page at a time so one user's
+   * memory never has to fit in the process at once.
+   */
+  scanEmbeddings(userId: string, modelId: string, after: string | null, limit: number): Promise<EmbeddingRow[]>;
   insertDecision(input: {
     userId: string;
     action: string;

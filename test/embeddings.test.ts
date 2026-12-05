@@ -124,3 +124,33 @@ describe("embedding limits", () => {
     expect(retry.seen).toHaveLength(300 - 256 + 1);
   });
 });
+
+describe("embedding search over many files", () => {
+  it("reads vectors a page at a time and still finds a match on the last page", async () => {
+    const { db } = await setup();
+    const memory = createMemory({ db, models: { embedding: vectorModel() } });
+    const user = await memory.for("ada");
+    // 2,001 files: more than one page of 2,000. File ids sort as strings, so
+    // "z-dining" is on the second page.
+    for (let index = 0; index < 2000; index += 1) {
+      await user.decisions.apply({
+        action: "store",
+        sector: "knowledge/preferences/",
+        fileId: `n${String(index).padStart(4, "0")}`,
+        facts: [`note ${index}`],
+        aliases: [],
+        reason: "seed",
+      });
+    }
+    await user.decisions.apply({
+      action: "store",
+      sector: "knowledge/preferences/",
+      fileId: "z-dining",
+      facts: ["Loves pasta."],
+      aliases: [],
+      reason: "seed",
+    });
+    const hits = await user.search.embedding("pasta", { limit: 3 });
+    expect(hits[0]?.fileId).toBe("z-dining");
+  }, 120_000);
+});
