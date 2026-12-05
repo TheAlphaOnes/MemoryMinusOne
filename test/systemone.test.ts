@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { MemoryError, layaDecisionModel, routedSectors, systemOneDecisionPlugin, type DecisionInput } from "../src/index.ts";
 
-type Sent = { url: string; body: Record<string, unknown> };
+type Sent = { url: string; body: Record<string, unknown>; headers: Record<string, string> };
 
 /** A fetch that answers with a fixed body and records what it was sent. */
 function server(answer: unknown, init: { status?: number } = {}) {
   const sent: Sent[] = [];
   const fetch = (async (url: string | URL | Request, request?: RequestInit) => {
-    sent.push({ url: String(url), body: JSON.parse(String(request?.body)) as Record<string, unknown> });
+    sent.push({
+      url: String(url),
+      body: JSON.parse(String(request?.body)) as Record<string, unknown>,
+      headers: (request?.headers ?? {}) as Record<string, string>,
+    });
     return new Response(typeof answer === "string" ? answer : JSON.stringify(answer), { status: init.status ?? 200 });
   }) as typeof globalThis.fetch;
   return { fetch, sent };
@@ -27,6 +31,26 @@ describe("systemOneDecisionPlugin", () => {
     expect(sent[0]?.url).toBe("http://127.0.0.1:11434/v1/systemone");
     expect(sent[0]?.body).toMatchObject({ model: layaDecisionModel, state: input.text });
     expect(Object.keys(sent[0]?.body.questions as object)).toEqual(["action", "sector"]);
+  });
+
+  it("sends no credentials to a local server", async () => {
+    const { fetch, sent } = server(answer("store", "preference"));
+    await systemOneDecisionPlugin({ fetch }).decide(input, ctx);
+    expect(sent[0]?.headers.authorization).toBeUndefined();
+  });
+
+  it("posts to a hosted endpoint with a bearer key, such as Sarvam Prism", async () => {
+    const { fetch, sent } = server(answer("store", "preference"));
+    const ticket = await systemOneDecisionPlugin({
+      model: "sarvam-prism",
+      endpoint: "https://api.sarvam.ai/v2/systemone",
+      apiKey: "test-key",
+      fetch,
+    }).decide(input, ctx);
+    expect(sent[0]?.url).toBe("https://api.sarvam.ai/v2/systemone");
+    expect(sent[0]?.headers.authorization).toBe("Bearer test-key");
+    expect(sent[0]?.body).toMatchObject({ model: "sarvam-prism", state: input.text });
+    expect(ticket).toMatchObject({ action: "store", sector: "knowledge/preferences/" });
   });
 
   it("routes a store into the sector laya chose, with the input as the fact", async () => {
