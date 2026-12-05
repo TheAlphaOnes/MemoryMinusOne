@@ -130,9 +130,22 @@ export type SystemOneDecisionOptions = {
    * waits for a caller who can name one; `store` files it as new memory.
    */
   correctionWithoutTarget?: "defer" | "store";
+  /**
+   * The sectors laya may choose from. Defaults to every durable sector except
+   * the timeline ones: offered those, laya files any statement with a time
+   * word ("tonight", "in March") as a timeline event instead of filing it with
+   * its subject. Timeline files are built by dream rollups. Pass them here to
+   * route dated events directly.
+   */
+  sectors?: readonly DurableSector[];
   /** The fetch to call the server with. Defaults to the global fetch. */
   fetch?: typeof fetch;
 };
+
+/** What systemOneDecisionPlugin offers laya when the caller does not choose. */
+export const routedSectors: readonly DurableSector[] = (Object.keys(durableSectors) as DurableSector[]).filter(
+  (sector) => !sector.startsWith("timeline/"),
+);
 
 /**
  * The option names are what the model reads, so they are plain words. Paths
@@ -153,10 +166,6 @@ const sectorChoices = {
 
 type SectorChoice = keyof typeof sectorChoices;
 
-const sectorCriteria = Object.fromEntries(
-  Object.entries(sectorChoices).map(([name, entry]) => [name, entry.description]),
-);
-
 const actionDescriptions = {
   store: "Keep it as a new durable memory",
   correct: "Replace an existing memory",
@@ -176,6 +185,11 @@ export function systemOneDecisionPlugin(options: SystemOneDecisionOptions = {}):
   const endpoint = `${(options.baseUrl ?? "http://127.0.0.1:11434").replace(/\/+$/, "")}/v1/systemone`;
   const minConfidence = options.minConfidence ?? 0.25;
   const send = options.fetch ?? fetch;
+  const offered = new Set<DurableSector>(options.sectors ?? routedSectors);
+  for (const sector of offered) if (!isDurableSector(sector)) throw new MemoryError("unknown_sector", sector);
+  if (offered.size === 0) throw new MemoryError("unknown_sector", "no sectors to choose from");
+  const choices = (Object.keys(sectorChoices) as SectorChoice[]).filter((name) => offered.has(sectorChoices[name].sector));
+  const sectorCriteria = Object.fromEntries(choices.map((name) => [name, sectorChoices[name].description]));
 
   return {
     async decide(input) {
@@ -211,7 +225,7 @@ export function systemOneDecisionPlugin(options: SystemOneDecisionOptions = {}):
       if (action.choice === "drop" || action.choice === "defer") {
         return { action: action.choice, reason: `systemone chose ${action.choice}` };
       }
-      if (!(sectorAnswer.choice in sectorChoices)) throw new MemoryError("unknown_sector", sectorAnswer.choice);
+      if (!choices.includes(sectorAnswer.choice as SectorChoice)) throw new MemoryError("unknown_sector", sectorAnswer.choice);
       const sector = sectorChoices[sectorAnswer.choice as SectorChoice].sector;
       if (confidence < minConfidence) {
         return { action: "defer", reason: `sector confidence ${confidence.toFixed(2)} is below ${minConfidence}` };
