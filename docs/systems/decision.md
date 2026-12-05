@@ -62,7 +62,7 @@ type DecisionTicket = {
 
 | Action | Required besides `reason` | What `apply` does |
 | --- | --- | --- |
-| `store` | `sector`, `type`, `fileId` or `title`, at least one fact | One commit. Creates the file, or replaces it if `fileId` already exists. |
+| `store` | `sector`, `type`, `fileId` or `title`, at least one fact | One commit. Creates the file. Fails with `file_exists` if `fileId` already exists. |
 | `correct` | `supersedes` (an existing file id), at least one fact | One commit. Replaces that file. The previous revision stays in history. |
 | `drop` | nothing else | No commit. The ticket row records the drop. |
 | `defer` | nothing else | No commit. The application may ask again later. We do not keep a queue. |
@@ -90,6 +90,8 @@ Two plugins ship with the library.
 **Formula plugin.** No model. The developer supplies a formula: a function from the input and the attached session to a ticket, or a list of predicates the built-in runs in order. The first match wins. This is the path that files "I love pasta" into `knowledge/preferences` in tests without a network call. If nothing matches, the plugin returns `defer` with a reason, not a throw. Categorizing without an LLM is a normal choice, not a fallback.
 
 **LLM plugin.** Uses the AI SDK language model passed on the call, or the default passed to `createMemory`. The prompt asks for a ticket in the shape above and names the durable sectors and the kind of each. It tells the model that the attached session is not reliable and that `sessions/` is not a sector it may file into. If no model was passed, `decide` throws `model_required`. The plugin does not pick a provider.
+
+**SystemOne plugin.** `systemOneDecisionPlugin()` asks a decision model two choice questions, action and sector, over Ollama's `/v1/systemone` endpoint. The default model is laya (`layaDecisionModel`, `laya:421m-typed-decisions-mlx-fp16`) on `http://127.0.0.1:11434`. A decision model has no decoder, so it routes and the caller supplies the text: the input becomes the fact, and the file id is a slug of its first words, unless `facts` or `fileId` say otherwise. Below `minConfidence` (default 0.25) on the sector it defers. It can answer `correct` but cannot name the file to replace, so a correction takes its target from `supersedes`; without one it defers, or stores when `correctionWithoutTarget` is `"store"`. A malformed answer is `invalid_ticket` and an unknown sector is `unknown_sector`. A server that is down or answers with an error status is a transport error naming the address, not a ticket error. In practice laya routes people, organizations, and decisions consistently; preferences less so. `pnpm test:laya` runs it against a local server.
 
 Any object with `decide` is a plugin. The core does not special-case the two built-ins past "they implement the type". A third plugin can call a classifier or a different prompting scheme. It still cannot write, and it still receives and returns the same shapes.
 

@@ -13,8 +13,8 @@ Every table, index, and enum starts with `mmo_`. The prefix is the whole isolati
 Three exports, and nothing that runs on import.
 
 - The table objects, so the application can read the exact shape.
-- `inspectMemoryTables(db)`, which reports which `mmo_` tables are present and which are missing. It writes nothing.
-- `ensureMemoryTables(db)`, which creates any missing `mmo_` table and then stops.
+- `inspectMemoryTables(db)`, which reports which `mmo_` tables are present, which are missing, and which `mmo_` indexes are missing (`missingIndexes`). It looks in `current_schema()`, the schema `ensure` creates them in. It writes nothing.
+- `ensureMemoryTables(db)`, which creates any missing `mmo_` table and its `mmo_` indexes (`memoryIndexNames`), and then stops. Running it twice is safe.
 
 `inspect` is how the application looks before it generates anything. `ensure` is the only writer. Neither one drops, renames, truncates, or alters a table whose name does not start with `mmo_`. Neither takes a Drizzle Kit config, and neither migrates the application's database. Constructing `createMemory` does not create tables. The application calls `inspect`, then `ensure`, when it is ready. That is the whole management surface, so generating our tables cannot sweep theirs.
 

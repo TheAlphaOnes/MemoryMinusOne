@@ -6,7 +6,16 @@ The shape of the files follows a public reconstruction of how Instinct stores me
 
 This package does not run a dream, compact a chat, or file a memory on its own. Your application calls those when it wants them.
 
-The library is implemented and not published. `pnpm test` runs the suite against an in-process Postgres. The build order it followed is [docs/plan.md](docs/plan.md).
+The library is implemented and not published. The build order it followed is [docs/plan.md](docs/plan.md).
+
+| Command | What it does |
+| --- | --- |
+| `pnpm test` | The suite on in-process Postgres (PGlite). Set `TEST_DATABASE_URL` to run it against a real server. |
+| `pnpm typecheck` | Typechecks `src`, `test`, and `bench`. |
+| `pnpm test:laya` | Live tests of the laya decision model on a local Ollama server. Skips if the server or model is missing. |
+| `pnpm bench`, `pnpm bench:locomo` | Retrieval benchmarks. They need Ollama. |
+
+CI runs the typecheck, the build, and the suite on PGlite and on Postgres for every pull request.
 
 ```ts
 import { createMemory, ensureMemoryTables } from "memory-minus-one";
@@ -23,6 +32,7 @@ const user = await memory.for(userId);
 - A Drizzle instance pointed at your database. Our tables are prefixed `mmo_` and are created through `ensureMemoryTables`. That function does not touch your other tables.
 - An AI SDK language model, on the calls that need one: deciding whether something is worth keeping, compacting a session, refreshing the one-pager, dreaming.
 - An AI SDK embedding model, only if you want the second search channel.
+- A decision plugin for `decide`: a formula with no model, the LLM plugin, or `systemOneDecisionPlugin()`, which routes with the laya decision model on a local Ollama server.
 
 Lexical search does not need a model. It also does not need a vector index. Embeddings are optional and can be queried on their own or merged with the lexical score.
 
