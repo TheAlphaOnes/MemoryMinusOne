@@ -2,7 +2,7 @@
   "name": "memory-minus-one",
   "version": "0.1.0",
   "description": "Long-term memory for AI agents: a per-user virtual filesystem in your own Postgres, with git-style history, keyword and embedding search, decision tickets, and dreaming.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
