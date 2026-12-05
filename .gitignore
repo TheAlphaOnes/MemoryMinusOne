@@ -6,3 +6,9 @@ dist/
 
 # Saved page scripts from the Instinct notes. The article and images stay.
 .context/**/*.js
+
+# The LoCoMo benchmark downloads its dataset on demand (`pnpm bench:locomo
+# --download`) and checkpoints each question into a run directory, so neither
+# belongs in the tree.
+bench/locomo/data/
+bench/locomo/run/
