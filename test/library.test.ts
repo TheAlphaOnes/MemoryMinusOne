@@ -111,6 +111,32 @@ describe("lexical search", () => {
     expect((await user.search.lexical("romantic partner"))[0]?.fileId).toBe("maya");
     await expect(user.search.lexical("   ")).rejects.toMatchObject({ code: "invalid_query" });
   });
+
+  it("answers a natural question by the words it shares with a file, rarest words first", async () => {
+    const { user } = await setup();
+    const facts: Array<[string, string]> = [
+      ["degree", "I graduated with a degree in Business Administration in 2023."],
+      ["commute", "My commute to work is about 45 minutes by train."],
+      ["gym", "I go to the gym before work on weekdays."],
+      ["dinner", "I had dinner with my sister on Friday."],
+    ];
+    for (const [fileId, fact] of facts) {
+      await user.decisions.apply({ action: "store", sector: "knowledge/facts/", fileId, facts: [fact], reason: "seed" });
+    }
+    // Every word of the question used to be required, so this returned nothing.
+    const hits = await user.search.lexical("What degree did I graduate with?");
+    expect(hits.map((hit) => hit.fileId)).toEqual(["degree"]);
+    const work = await user.search.lexical("How long is my commute to work?");
+    expect(work[0]?.fileId).toBe("commute");
+    expect(work.map((hit) => hit.fileId)).toContain("gym");
+    expect(work[0]?.score).toBe(0.25);
+    expect(work[1]?.score).toBeLessThan(0.25);
+    // A question made only of stopwords shares nothing worth matching.
+    expect(await user.search.lexical("what did I do")).toEqual([]);
+    // An exact alias still outranks any word match.
+    await user.decisions.apply({ action: "store", sector: "knowledge/facts/", fileId: "train-pass", facts: ["Monthly pass."], aliases: ["work"], reason: "seed" });
+    expect((await user.search.lexical("work"))[0]).toMatchObject({ fileId: "train-pass", score: 0.75 });
+  });
 });
 
 describe("tools", () => {
