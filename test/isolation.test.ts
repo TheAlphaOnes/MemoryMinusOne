@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { memoryTableNames } from "../src/index.ts";
 import { closeAll, setup, toolCall as call } from "./harness.ts";
 
 afterAll(closeAll);
@@ -75,5 +76,31 @@ describe("user isolation", () => {
     expect(bobPacket.identity.name).toBe("Bob");
     const adaPacket = await ada.context.assemble({ sessionId: "ada-chat" });
     expect(adaPacket.identity.name).toBe("Ada");
+  });
+});
+
+describe("deleting a user", () => {
+  it("erases every row the user owns and leaves other users alone", async () => {
+    const { memory, user, raw } = await setup();
+    await user.decisions.apply({ action: "store", sector: "knowledge/preferences/", fileId: "dining", facts: ["Loves pasta."], reason: "seed" });
+    await user.decisions.apply({ action: "correct", supersedes: "dining", facts: ["Loves pasta; corrected."], reason: "fix" });
+    await user.decisions.apply({ action: "drop", reason: "noise" });
+    await user.todos.add({ title: "Buy pasta", owner: "user" });
+    await memory.users.create({ id: "bob", name: "Bob", timezone: null, email: null });
+    const bob = await memory.for("bob");
+    await bob.decisions.apply({ action: "store", sector: "knowledge/facts/", fileId: "sky", facts: ["Blue."], reason: "seed" });
+
+    await memory.users.delete("ada");
+
+    for (const table of memoryTableNames) {
+      const column = table === "mmo_user" ? "id" : "user_id";
+      const rows = await raw(`select count(*)::int as n from ${table} where ${column} = 'ada'`);
+      expect(Number(rows[0]?.n), table).toBe(0);
+    }
+    await expect(memory.for("ada")).rejects.toMatchObject({ code: "unknown_user" });
+    expect((await bob.files.read("sky")).facts).toEqual(["Blue."]);
+    await expect(memory.users.delete("ada")).rejects.toMatchObject({ code: "unknown_user" });
+    await memory.users.create({ id: "ada", name: "Ada", timezone: null, email: null });
+    expect(await (await memory.for("ada")).history.log()).toEqual([]);
   });
 });

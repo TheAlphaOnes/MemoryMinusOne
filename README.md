@@ -265,6 +265,8 @@ Codes include `unknown_user`, `unknown_file`, `file_exists`, `broken_link`, `inv
 | `mmo_embedding` | One cached vector per file and model |
 | `mmo_decision` | Every applied ticket, for audit |
 
+`memory.users.delete(id)` erases everything a user owns, including history and transcripts, in one transaction, so a request to forget a person is one call.
+
 `inspectMemoryTables(db)` reports missing tables and indexes and writes nothing. `ensureMemoryTables(db)` creates what is missing and is safe to run on every boot. Both work in the connection's current schema.
 
 ## Development
