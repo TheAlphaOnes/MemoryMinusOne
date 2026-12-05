@@ -41,7 +41,7 @@ Inside one tier, more matched aliases beat fewer, then the file whose `HEAD` com
 
 Two files may share an alias. Both return. The tier rules order them. We do not uniquify by sector.
 
-Lexical search does not consult `mmo_embedding`, the one-pager, todos, or recaps.
+Lexical search does not consult `mmo_embedding`, the one-pager, or todos. It does search `sessions/` files, the compaction recaps, with `reliable: false` (see below); pass `includeUnreliable: false` to leave them out.
 
 ## Embedding
 
@@ -57,9 +57,9 @@ One vector per current file, in `mmo_embedding`: user, file id, model id, and th
 
 The text we embed is the markdown view from [files](files.md): id, kind, aliases, facts. Aliases are in the text so a vector has a chance on `takeout` too. That does not make the embedding channel responsible for the alias hit. Lexical already has it.
 
-The vector is written when a commit changes that file's `HEAD`, and only if an embedding model was configured on `createMemory`. If none was configured, commits do not embed, and the table stays empty. A later `search.embedding` call embeds the query and compares it to stored vectors. If the stored vectors are missing because no model was configured at write time, the call embeds each current file on read, stores them, and then ranks. That first call is slower. It does not change the tree.
+Commits do not embed. Vectors are written on read: each `search.embedding` (and `search.combined`) call compares every current file's stored vector key with the file's current revision, embeds the files that are missing or stale in one batch, stores those vectors, then embeds the query and ranks. The first search after a change is slower by that batch. It does not change the tree. Keeping embedding off the write path means a commit never fails, or waits, because an embedding provider is slow or down.
 
-When `HEAD` moves, the old vector is replaced. Old revisions have no vectors. `show` does not search.
+When `HEAD` moves, the next search replaces the old vector. Old revisions have no vectors. `show` does not search.
 
 Ranking is cosine similarity, highest first. A score of zero or below is a miss and is not returned. We do not return "closest" files when none of them are actually close. A floor avoids a nonsense ranking on an unrelated query. The floor is `0`. Negative cosine is a miss.
 
