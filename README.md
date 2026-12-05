@@ -3,7 +3,7 @@
 **Long-term memory for AI agents, stored in the Postgres database you already run, with a full version history of everything the agent knows.**
 
 [![CI](https://github.com/TheAlphaOnes/MemoryMinusOne/actions/workflows/ci.yml/badge.svg)](https://github.com/TheAlphaOnes/MemoryMinusOne/actions/workflows/ci.yml)
-![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-blue)
 
 Memory Minus One gives every user of your agent a small tree of memory files: the people in their life, what they like, what they decided, what they are working on. The tree lives in your database next to your own tables. Every change to it is a commit you can `log`, `show`, and `diff`, so you can always see what the agent knew, when it learned it, and who changed it.
 
@@ -294,4 +294,6 @@ Set `TEST_DATABASE_URL` to run the suite against a real Postgres. A free tempora
 
 ## License
 
-[MIT](LICENSE)
+[PolyForm Shield 1.0.0](LICENSE). You may use Memory Minus One for any purpose, including in commercial products and in production, and you may change it and ship it inside your own software. You may not use it to provide a product that competes with it: reselling it, or offering it or a fork of it as a memory library or memory service. For other terms, open an issue.
+
+Version 0.1.0 was published under the MIT License, and that release stays MIT.
