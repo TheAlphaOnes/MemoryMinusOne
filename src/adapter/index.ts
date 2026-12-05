@@ -565,14 +565,22 @@ export function createPort(db: MemoryDatabase): MemoryPort {
           generated_at = excluded.generated_at
       `);
     },
-    async upsertEmbedding(userId, row: EmbeddingRow) {
-      await db.execute(sql`
-        insert into mmo_embedding (user_id, file_id, model_id, revision_key, vector)
-        values (${userId}, ${row.fileId}, ${row.modelId}, ${row.revisionKey}, ${jsonParam(row.vector)})
-        on conflict (user_id, file_id, model_id) do update set
-          revision_key = excluded.revision_key,
-          vector = excluded.vector
-      `);
+    async upsertEmbeddings(userId, rows: EmbeddingRow[]) {
+      // 500 rows a statement keeps each insert well under Postgres' parameter limit.
+      for (let start = 0; start < rows.length; start += 500) {
+        const batch = rows.slice(start, start + 500);
+        const values = sql.join(
+          batch.map((row) => sql`(${userId}, ${row.fileId}, ${row.modelId}, ${row.revisionKey}, ${jsonParam(row.vector)})`),
+          sql`, `,
+        );
+        await db.execute(sql`
+          insert into mmo_embedding (user_id, file_id, model_id, revision_key, vector)
+          values ${values}
+          on conflict (user_id, file_id, model_id) do update set
+            revision_key = excluded.revision_key,
+            vector = excluded.vector
+        `);
+      }
     },
     async listEmbeddings(userId, modelId) {
       return rowsOf(
