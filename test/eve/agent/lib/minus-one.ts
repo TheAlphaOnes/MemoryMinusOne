@@ -8,7 +8,6 @@ export function minusOneMemory() {
     recall: {
       async "turn.started"(ctx) {
         const user = await memoryUser();
-        await user.sessions.open({ sessionId: ctx.session.id });
         const query = lastUserText(ctx.turn.input) || lastUserText(ctx.messages);
         const hits = query.length > 0 ? await user.search.lexical(query, { limit: 5 }) : [];
         const packet = await user.context.assemble({ sessionId: ctx.session.id });
@@ -37,7 +36,6 @@ export function minusOneMemory() {
         const text = lastUserText(ctx.turn?.input) || lastUserText(ctx.messages);
         if (text.length === 0) return;
         const user = await memoryUser();
-        await user.sessions.open({ sessionId: ctx.session.id });
         const ticket = await user.decisions.decide({
           source: "turn",
           text,

@@ -38,7 +38,7 @@ A public function does the one thing its name says.
 
 - `decide` returns a ticket.
 - `apply` commits a ticket or refuses it.
-- `open` and `compact` write the unreliable session file and do not write a reliable memory file.
+- `compact` writes the unreliable session file and does not write a reliable memory file.
 - `dream` runs only when called, and only at the mode that was asked for.
 - `search.lexical`, `search.embedding`, and `search.combined` stay three functions.
 

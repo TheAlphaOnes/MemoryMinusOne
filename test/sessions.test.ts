@@ -34,6 +34,23 @@ describe("session range", () => {
   });
 });
 
+describe("session start", () => {
+  it("is created by its first compaction, which keeps the start the caller gives", async () => {
+    const { user } = await setup();
+    const first = await user.sessions.compact({ sessionId: "s", messages, model: recap, startedAt: "2026-09-19T08:00:00.000Z" });
+    expect(first.openedAt).toBe("2026-09-19T08:00:00.000Z");
+    const later = await user.sessions.compact({ sessionId: "s", messages, model: recap, startedAt: "2026-09-20T08:00:00.000Z" });
+    expect(later.openedAt).toBe("2026-09-19T08:00:00.000Z");
+  });
+
+  it("falls back to the first compaction when the caller does not say", async () => {
+    const { user } = await setup();
+    const before = Date.now();
+    const first = await user.sessions.compact({ sessionId: "s", messages, model: recap });
+    expect(Date.parse(first.openedAt ?? "")).toBeGreaterThanOrEqual(before - 1000);
+  });
+});
+
 describe("schemas", () => {
   it("inspects the schema ensure created the tables in", async () => {
     const { db, raw } = await setup();

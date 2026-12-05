@@ -11,7 +11,7 @@ The phases below are implemented in `src/`. `0.0.0` is not published.
 - Every table, index, and enum starts with `mmo_`. `inspectMemoryTables` reports what is missing and writes nothing. `ensureMemoryTables` creates missing `mmo_` tables and never touches anything else.
 - Models and embeddings enter only as AI SDK models the caller passes. No provider SDK in this repo.
 - Every stored operation takes a user id. No default user. No cross-user query.
-- The answering agent gets read tools only. Writes happen in `decide` + `apply`, in `dream`, in `sessions.open` and `sessions.compact`, or in a direct developer call. `open` and `compact` write only the unreliable `sessions/` file.
+- The answering agent gets read tools only. Writes happen in `decide` + `apply`, in `dream`, in `sessions.compact`, or in a direct developer call. `compact` writes only the unreliable `sessions/` file.
 - Dreaming, compaction, and decision do not run on a timer inside the library.
 - Lexical search ships first and stays useful with no embedding model. Embeddings are a second channel. Combined search is a third function. No vector index in the first version.
 - History uses git's words. It does not use git. No branches, remotes, merge, rebase, or tags.
@@ -75,7 +75,6 @@ await user.decisions.apply(ticket)
 
 await user.dream({ mode: "light" | "standard" | "deep", model, refreshProfile })
 
-await user.sessions.open({ sessionId })
 await user.sessions.compact({ sessionId, messages, model })
 await user.sessions.read(sessionId)
 
@@ -92,7 +91,7 @@ const packet = await user.context.assemble({ sessionId })
 const tools = user.tools()                      // AI SDK tools, read-only
 ```
 
-`decide` does not write. When it is given a session id, it attaches that session file as an untrusted directive. `apply` does not call a model, and it rejects a ticket aimed at `sessions/`. `open` and `compact` do not write a reliable file and do not write a commit. `dream` does not run unless called, and it does not read `sessions/`. `combined` does not silently degrade to lexical when no embedding model was given. Every search hit includes `section` and `reliable`.
+`decide` does not write. When it is given a session id, it attaches that session file as an untrusted directive. `apply` does not call a model, and it rejects a ticket aimed at `sessions/`. `compact` does not write a reliable file and does not write a commit. `dream` does not run unless called, and it does not read `sessions/`. `combined` does not silently degrade to lexical when no embedding model was given. Every search hit includes `section` and `reliable`.
 
 A language model or an embedding model can be passed on the call. `createMemory` may also take defaults so the caller does not repeat them. A default never invents a provider.
 
@@ -159,7 +158,7 @@ A formula plugin is enough to file "the user said they like pasta" into `knowled
 
 ### 7. Sessions
 
-`open`, `compact`, and `read`. `open` creates the empty `sessions/` file and no commit. The stored recap has anchors, open loops, exact identifiers, and completed work, plus the session id and the time it was written. Compaction does not insert into `mmo_head`. `files.list("sessions")` shows the file. `history.show` does not. The test uses a fake model.
+`compact` and `read`. The first `compact` creates the `sessions/` file, and no commit. (An earlier `open` call was removed: it only stored an empty recap, which `read` already returns.) The stored recap has anchors, open loops, exact identifiers, and completed work, plus the session id and the time it was written. Compaction does not insert into `mmo_head`. `files.list("sessions")` shows the file. `history.show` does not. The test uses a fake model.
 
 ### 8. Profile, todos, context
 
