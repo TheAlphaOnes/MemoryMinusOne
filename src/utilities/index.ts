@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { MemoryError } from "../errors.js";
 
 export const durableSectors = {
@@ -168,4 +169,61 @@ export function readJson(text: string): unknown {
   const end = Math.max(trimmed.lastIndexOf("}"), trimmed.lastIndexOf("]"));
   if (end < start) throw new MemoryError("invalid_ticket", "model did not return json");
   return JSON.parse(trimmed.slice(start, end + 1)) as unknown;
+}
+
+const text = z.string().trim().min(1);
+const texts = z.array(text);
+
+/**
+ * A model fills keys it has no value for with null. Null means "not given",
+ * so it is removed before the shape is checked rather than rejected.
+ */
+function withoutNulls(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== null));
+}
+
+const kinds = [...new Set<Kind>([...Object.values(durableSectors), "session"])] as [Kind, ...Kind[]];
+
+const ticketFields = {
+  sector: text.optional(),
+  type: z.enum(kinds).optional(),
+  title: text.optional(),
+  fileId: text.optional(),
+  facts: texts.min(1),
+  aliases: texts.optional(),
+  links: texts.optional(),
+  reason: text,
+};
+
+const ticketSchema = z.preprocess(
+  withoutNulls,
+  z.discriminatedUnion("action", [
+    z.object({ action: z.literal("store"), ...ticketFields }),
+    z.object({ action: z.literal("correct"), supersedes: text, ...ticketFields }),
+    z.object({ action: z.literal("drop"), reason: text }),
+    z.object({ action: z.literal("defer"), reason: text }),
+  ]),
+);
+
+/**
+ * A ticket whose shape has been checked. Whether its sector, kind, and target
+ * exist is decided by apply, which can name the failure more precisely.
+ */
+export type ParsedTicket = z.infer<typeof ticketSchema>;
+
+/** Parse anything a plugin or a caller handed us into a ticket, or refuse it. */
+export function parseTicket(value: unknown): ParsedTicket {
+  const parsed = ticketSchema.safeParse(value);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const where = issue && issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
+    throw new MemoryError("invalid_ticket", `${where}${issue?.message ?? "malformed ticket"}`);
+  }
+  return parsed.data;
+}
+
+/** True when every entry is a string, which is the only shape a file field may hold. */
+export function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
