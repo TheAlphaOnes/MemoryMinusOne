@@ -1,6 +1,6 @@
 # Dreaming
 
-Dreaming is the consolidation pass. It reads memory that is already stored and writes commits that move, shorten, redact, or correct it. The name comes from what sleep does to a day: most of it is discarded or compressed, and what remains is filed where it belongs.
+Dreaming is the consolidation pass. It reads memory that is already stored and writes commits that move facts between files, rewrite a file (to shorten, generalize, redact, or correct it), drop a finished file, or roll dailies into a week. The name comes from what sleep does to a day: most of it is discarded or compressed, and what remains is filed where it belongs.
 
 It is separate from [decision](decision.md). Decision judges new text the application just handed us. Dreaming judges the tree we already have. It does not run because new text arrived. It runs because the application called it.
 
@@ -24,13 +24,13 @@ await user.dream({
 
 | Mode | Reads | May do |
 | --- | --- | --- |
-| `light` | Commits since the previous dream, the files those commits touched, and the current one-pager | `shorten`, `redact`, and a `move` when a fact is obviously in the wrong sector |
-| `standard` | The current reliable tree (`HEAD`). `sessions/` is not included. | Everything in `light`, plus `generalize` and `correct` |
-| `deep` | The reliable tree, and parent revisions of files it is about to change. Still not `sessions/`. | Everything in `standard`, plus `drop` of a file whose fact has expired, and a weekly rollup from daily timeline files |
+| `light` | Files committed since the previous dream | `move`, `rewrite` |
+| `standard` | The whole reliable tree (`HEAD`). `sessions/` is not included. | `move`, `rewrite` |
+| `deep` | The whole reliable tree. Still not `sessions/`. | `move`, `rewrite`, plus `drop` of a file whose plan is over, and `rollup` of daily files into a weekly one |
 
-A mode does not do the work of a heavier mode "a little". `light` does not generalize. A caller who wants generalization asks for `standard`. This is so the cost of the call is predictable.
+A mode enforces two things it can check: how much of the tree the model reads, which is what the call costs, and whether a file may leave `HEAD`. It does not try to enforce what a rewrite means. Shortening, generalizing, redacting, and correcting all replace one file's facts, and no name the model picked could prove which of them it did. The prompt tells each mode what kind of rewrite is wanted (`light`: shorten and redact; `standard`: also generalize and correct), the reason records which one happened, and the parent revision keeps the old wording either way.
 
-`deep` is the same commit path with a wider read. It is not a second implementation.
+`deep` is the same commit path with destructive operations allowed. It is not a second implementation.
 
 The previous dream is the latest commit with actor `dream`. If there has never been one, `light` reads the commits since the first commit.
 
@@ -41,10 +41,7 @@ The model returns operations. It does not return SQL, and it does not return mar
 ```ts
 type DreamOp =
   | { op: "move"; fromId: string; fact: string; toId: string; toSector: string; reason: string }
-  | { op: "shorten"; id: string; facts: string[]; reason: string }
-  | { op: "generalize"; id: string; facts: string[]; reason: string }
-  | { op: "redact"; id: string; facts: string[]; reason: string }
-  | { op: "correct"; id: string; facts: string[]; reason: string }
+  | { op: "rewrite"; id: string; facts: string[]; reason: string }
   | { op: "drop"; id: string; reason: string }
   | { op: "rollup"; fromIds: string[]; toId: string; facts: string[]; reason: string }
 ```
@@ -54,10 +51,7 @@ Each operation that passes validation becomes one commit, actor `dream`, message
 | Operation | Commit | Allowed in |
 | --- | --- | --- |
 | `move` | Two file revisions. `fromId` loses that fact. `toId` gains it. One commit, matching revision `c12e56c`. | `light` and up |
-| `shorten` | One file. Fewer facts, same claims. Parent keeps the longer wording. No new trait. | `light` and up |
-| `generalize` | One file. An example becomes a broader trait. Parent keeps the longer story. Matches `59b7f36`, which both compressed and generalized, so it is a `standard` operation. | `standard` and up |
-| `redact` | One file. New facts must not contain the secret the parent had. Matches `61fb47e`. | `light` and up |
-| `correct` | One file. New facts are the correction and include a date. Parent keeps the wrong claim. Matches `7e9e1c2`. | `standard` and up |
+| `rewrite` | One file, its complete new fact list. Covers the three reported single-file edits: shortening and generalizing (`59b7f36`), redacting a one-time code (`61fb47e`), and replacing a wrong claim with a dated correction (`7e9e1c2`). The parent keeps the old wording. | All modes |
 | `drop` | One commit that removes the head pointer. The revision remains. Used when a dated plan is over ("exams this weekend") or the user said it is not happening. | `deep` only |
 | `rollup` | One new or replaced weekly timeline file, plus the daily files left as they are. Dailies are not deleted. The weekly file links to them. | `deep` only |
 
@@ -78,13 +72,13 @@ A move needs two different files, and an existing `toId` must already be in `toS
 - Invent a sector.
 - Write a fact into `HEAD` without a commit.
 - See another user's tree.
-- Read or edit `sessions/`. Those files are unreliable conversation state. A dream does not move, shorten, or generalize them.
+- Read or edit `sessions/`. Those files are unreliable conversation state. A dream does not move or rewrite them.
 
 The prompt includes the mode, the operations that mode allows, the sectors, and the files the mode is allowed to read. It does not include the system prompt of the application's agent.
 
 ## Forgetting
 
-Nothing is forgotten because time passed. A file leaves `HEAD` only through dream `drop`, or through a `correct` / `redact` / `move` that removes a fact from it.
+Nothing is forgotten because time passed. A file leaves `HEAD` only through dream `drop`, or through a `rewrite` or `move` that removes a fact from it.
 
 An explicit "this is not happening" is not auto-detected by the core. In `deep`, the model may return `drop` or `correct` when the text supports it. In `light` and `standard`, that sentence waits. The application can also send it through [decision](decision.md) as a `correct` ticket if it does not want to wait for a dream.
 
@@ -97,10 +91,11 @@ A fake model returns the operation. No network.
 | Mode | Model asks for | Assert |
 | --- | --- | --- |
 | `light` | Move a transfer fact from a person to a workstream | Person `HEAD` lacks it. Workstream `HEAD` has it. `show` of the parent still has it on the person. One new commit, two files. |
-| `standard` | Generalize a narrative | `HEAD` is the short trait. Parent `show` is the longer story. |
-| `light` | Redact a one-time code | The code is absent from `HEAD` and present in the parent. |
-| `standard` | Correct a travel-fee claim | `HEAD` is the dated correction. Parent `show` is the old claim. |
-| `light` | A generalize | Rejected. No commit. |
+| `standard` | Rewrite a narrative into a trait | `HEAD` is the short trait. Parent `show` is the longer story. |
+| `light` | Rewrite away a one-time code | The code is absent from `HEAD` and present in the parent. |
+| `standard` | Rewrite a travel-fee claim into a dated correction | `HEAD` is the dated correction. Parent `show` is the old claim. |
+| `light` or `standard` | A `drop` | Rejected. No commit. |
+| any | An old per-intent name such as `generalize` | The whole dream is refused. No commit. |
 | any, not called | — | No commit with actor `dream`. |
 
 ## How it connects
@@ -116,4 +111,4 @@ A fake model returns the operation. No network.
 - A dream that is not called does not read and does not write.
 - Every tree change a dream makes is a commit with actor `dream`.
 - A rejected operation writes nothing for that operation.
-- `light` never produces a `generalize`, `correct`, `drop`, or `rollup` commit. It may `shorten`, `redact`, and `move`.
+- Only `deep` produces a `drop` or `rollup` commit. Every mode may `move` and `rewrite`.
