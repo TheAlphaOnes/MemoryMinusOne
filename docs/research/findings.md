@@ -109,3 +109,31 @@ On the spinning disk, a write took 71 to 233 ms and grew with history, because f
 ### F8. Hosted decision services rate-limit, and the plugin died on the first 429. (Worked, #42)
 
 Ingesting LoCoMo through Prism stopped at the first HTTP 429. The SystemOne plugin now retries 429 and 5xx, following Retry-After. The QA harness hit the same wall: two 1,500-question runs died at question 300.
+
+---
+
+## Storage format
+
+### F9. Storing the session date inside each memory raises retrieval by 3 points. (Open)
+
+The raw runs stored `Caroline: …`; the session date lived only in the harness, which printed it next to each retrieved turn. A real agent sees only what is stored. Storing `[1:56 pm on 8 May, 2023] Caroline: …` instead (run `pg-dated`, all 1,981 questions):
+
+| channel | recall@5 raw | recall@5 dated | recall@10 raw | recall@10 dated | MRR raw | MRR dated |
+| --- | --- | --- | --- | --- | --- | --- |
+| lexical | 0.547 | 0.576 | 0.627 | 0.653 | 0.420 | 0.453 |
+| embedding | 0.445 | 0.452 | 0.549 | 0.568 | 0.324 | 0.326 |
+| combined, 35% lexical | 0.619 | **0.648** | 0.715 | **0.739** | 0.463 | **0.490** |
+
+Most of the gain is lexical: questions often name a month or year ("in May 2023"), and the date in the memory now matches it. Temporal questions gain most (combined recall@5 0.681 to 0.716).
+
+*Library implication: a memory should carry when it was said. Today that is the application's job, done by putting the date in the fact text. A `said at` field that search and the agent tools both see would make it the library's.*
+
+---
+
+## Method
+
+### F10. An integration bug looked exactly like a memory failure. (Lesson)
+
+The first Eve run in recall mode scored 52.7% against 70.4% for the same memories through the QA harness, and 114 of 142 wrong answers were "I do not know". The memories were never the problem. The recall query was the serialized turn object, JSON keys and all, so unrelated memories were recalled; and the agent instructions said to "look in memory" first, which a model with no tools read as never having looked. Both were fixed, and the run repeated (`locomo300-dated-v2-*`).
+
+*Lesson for anyone benchmarking memory inside an agent framework: before reading a score, print one full prompt. A memory system is judged on what reaches the model.*

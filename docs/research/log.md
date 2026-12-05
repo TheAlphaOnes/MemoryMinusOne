@@ -4,6 +4,9 @@ Newest first. Server runs used Postgres 17 on the home server described in [meth
 
 | Date | Run | What | Result |
 | --- | --- | --- | --- |
+| 2026-12-05 | `locomo300-dated-v2-{recall,search,tools}` | Eve agent on sarvam-105b, 300 fixed LoCoMo questions, three memory modes | running |
+| 2026-12-05 | `locomo300-dated-recall` (invalid) | first Eve recall run | 52.7%; harness bug, not a memory result (F10) |
+| 2026-12-05 | `pg-dated` | LoCoMo retrieval with the session date stored in each memory | combined:0.35 recall@5 0.648, @10 0.739 (F9) |
 | 2026-12-05 | `one-user` (restart) | 99,053 LongMemEval memories in one user, after the embedding fix (#44) | running |
 | 2026-12-05 | `one-user` | first attempt | ingest 99,053 at 70 to 100 ms a write; lexical search about 1.9 s a query; crashed embedding a 10,678-token file (F3) |
 | 2026-12-05 | `pg-prism` | LoCoMo, Sarvam Prism decides each turn | 26% dropped; combined:0.35 recall@5 0.576 (raw 0.619); ingest 1,662 s (F6) |
