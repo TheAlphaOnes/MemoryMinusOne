@@ -1,4 +1,4 @@
-import { tool, type Tool, type ToolSet } from "ai";
+import { tool, type Tool } from "ai";
 import { z } from "zod";
 import { isMemoryError, type MemoryCode } from "../errors.js";
 import type { createFiles } from "../files/index.js";
@@ -21,7 +21,13 @@ type Sessions = ReturnType<typeof createSessions>;
 export type MemoryTools = {
   list: ReadTool<{ path?: string }, Result<Files["list"]>>;
   read: ReadTool<{ id: string }, Result<Files["read"]>>;
-  grep: ReadTool<{ query: string; limit?: number }, Result<Search["lexical"]>>;
+  grep: ReadTool<{ query: string; limit?: number }, TextHit[]>;
+  /**
+   * Combined keyword and embedding search. Present only when the memory was
+   * created with an embedding model, so the list never offers a tool that
+   * cannot run.
+   */
+  search?: ReadTool<{ query: string; limit?: number }, TextHit[]>;
   log: ReadTool<{ limit?: number }, Result<Versioning["log"]>>;
   show: ReadTool<{ commit: string; fileId?: string }, Result<Versioning["show"]>>;
   diff: ReadTool<{ commit: string }, Result<Versioning["diff"]>>;
@@ -32,6 +38,22 @@ export type MemoryTools = {
     Result<Sessions["list"]> | Result<Sessions["read"]> | Result<Sessions["transcript"]>
   >;
 };
+
+/** A search hit with the start of the file's text, so the model can judge it without a read per hit. */
+export type TextHit = Result<Search["lexical"]>[number] & { text: string };
+
+/** How much of a file's text a search hit carries. A read returns the whole file. */
+const snippetChars = 400;
+
+async function withText(files: Files, userId: string, hits: Result<Search["lexical"]>): Promise<TextHit[]> {
+  return Promise.all(
+    hits.map(async (hit) => {
+      const file = await files.read(userId, hit.fileId);
+      const text = file.facts.join(" ");
+      return { ...hit, text: text.length > snippetChars ? `${text.slice(0, snippetChars)}…` : text };
+    }),
+  );
+}
 
 function caught(error: unknown): { error: MemoryCode } {
   if (isMemoryError(error)) return { error: error.code };
@@ -45,9 +67,11 @@ export function createTools(input: {
   versioning: ReturnType<typeof createVersioning>;
   todos: ReturnType<typeof createTodos>;
   sessions: ReturnType<typeof createSessions>;
+  /** Whether createMemory was given an embedding model, which the search tool needs. */
+  hasEmbedding: boolean;
 }): MemoryTools {
   const { userId, files, search, versioning, todos, sessions } = input;
-  return {
+  const tools: MemoryTools = {
     list: tool({
       description: "List a directory in this user's memory tree. Read only.",
       inputSchema: z.object({ path: z.string().optional() }),
@@ -71,11 +95,12 @@ export function createTools(input: {
       },
     }),
     grep: tool({
-      description: "Keyword search over this user's files. Returns the section and whether the hit is reliable. Read only.",
+      description:
+        "Keyword search over this user's files. Each hit has the file id, section, whether it is reliable, and the start of its text; read a file for all of it. Read only.",
       inputSchema: z.object({ query: z.string(), limit: z.number().optional() }),
       execute: async ({ query, limit }) => {
         try {
-          return await search.lexical(userId, query, { limit });
+          return await withText(files, userId, await search.lexical(userId, query, { limit }));
         } catch (error) {
           return caught(error);
         }
@@ -158,5 +183,20 @@ export function createTools(input: {
         }
       },
     }),
-  } satisfies ToolSet;
+  };
+  if (input.hasEmbedding) {
+    tools.search = tool({
+      description:
+        "Search this user's files by meaning and by keywords together, best first. Finds a memory even when it uses different words from the question. Each hit has the file id, section, whether it is reliable, and the start of its text. Read only.",
+      inputSchema: z.object({ query: z.string(), limit: z.number().optional() }),
+      execute: async ({ query, limit }) => {
+        try {
+          return await withText(files, userId, await search.combined(userId, query, { limit }));
+        } catch (error) {
+          return caught(error);
+        }
+      },
+    });
+  }
+  return tools;
 }
