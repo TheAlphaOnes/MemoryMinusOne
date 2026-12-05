@@ -138,3 +138,48 @@ describe("systemOneDecisionPlugin", () => {
     expect(() => systemOneDecisionPlugin({ sectors: ["sessions/" as never] })).toThrow(expect.objectContaining({ code: "unknown_sector" }));
   });
 });
+
+describe("systemOneDecisionPlugin against a busy server", () => {
+  /** Answers each call with the next status in the list, then with a valid answer. */
+  function busy(statuses: number[], retryAfter?: string) {
+    let calls = 0;
+    const fetch = (async () => {
+      const status = statuses[calls];
+      calls += 1;
+      if (status !== undefined) {
+        return new Response(JSON.stringify({ error: { message: "Rate limit exceeded" } }), {
+          status,
+          headers: retryAfter ? { "retry-after": retryAfter } : {},
+        });
+      }
+      return new Response(JSON.stringify(answer("store", "preference")));
+    }) as typeof globalThis.fetch;
+    return { fetch, calls: () => calls };
+  }
+
+  it("retries a rate limit and a server error, then answers", async () => {
+    const server = busy([429, 503]);
+    const ticket = await systemOneDecisionPlugin({ fetch: server.fetch, retryDelayMs: 1 }).decide(input, ctx);
+    expect(ticket).toMatchObject({ action: "store", sector: "knowledge/preferences/" });
+    expect(server.calls()).toBe(3);
+  });
+
+  it("waits as long as Retry-After says", async () => {
+    const server = busy([429], "0.05");
+    const started = Date.now();
+    await systemOneDecisionPlugin({ fetch: server.fetch, retryDelayMs: 1 }).decide(input, ctx);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(45);
+  });
+
+  it("gives up after its retries and reports the status", async () => {
+    const server = busy([429, 429, 429]);
+    await expect(systemOneDecisionPlugin({ fetch: server.fetch, retries: 2, retryDelayMs: 1 }).decide(input, ctx)).rejects.toThrow(/429/);
+    expect(server.calls()).toBe(3);
+  });
+
+  it("does not retry a request the server refuses", async () => {
+    const server = busy([400]);
+    await expect(systemOneDecisionPlugin({ fetch: server.fetch, retryDelayMs: 1 }).decide(input, ctx)).rejects.toThrow(/400/);
+    expect(server.calls()).toBe(1);
+  });
+});
