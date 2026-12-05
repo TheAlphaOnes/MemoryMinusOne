@@ -71,7 +71,15 @@ export function createMemory(options: {
           dream.run(userId, { ...input, model: input.model ?? language }),
         sessions: {
           open: (input: { sessionId: string }) => sessions.open(userId, input.sessionId),
-          compact: (input: { sessionId: string; messages: ChatMessage[]; model?: LanguageModel }) =>
+          compact: (input: {
+            sessionId: string;
+            messages: ChatMessage[];
+            model?: LanguageModel;
+            /** The first message the recap covers. Defaults to the first message with an id. */
+            fromMessageId?: string;
+            /** The last message the recap covers. Defaults to the last message with an id. */
+            toMessageId?: string;
+          }) =>
             sessions.compact(userId, { ...input, model: input.model ?? language }),
           read: (sessionId: string) => sessions.read(userId, sessionId),
         },
