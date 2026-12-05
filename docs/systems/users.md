@@ -24,6 +24,7 @@ The one-pager is not on this row. It is a generated cache. See [profile](profile
 ```ts
 await memory.users.create({ id, name, timezone, email })
 await memory.users.get(id)
+await memory.users.delete(id)
 
 const user = memory.for(userId)
 ```
@@ -31,6 +32,8 @@ const user = memory.for(userId)
 `create` fails with `user_exists` if the id is already there. It does not upsert. An upsert would let a buggy caller wipe the identity block.
 
 `get` fails with `unknown_user` if the id is not there. It does not return null. Callers branch on the error code.
+
+`delete` erases the user: every file revision, commit, head pointer, session and transcript, todo, profile, vector, and decision row, then the user row, in one transaction. It fails with `unknown_user` if the id is not there. It is how an application honors a request to forget a person. Afterwards the id can be created again, and it starts empty.
 
 `for(userId)` checks the row exists, then returns the scoped handle. Every method on that handle closes over the id. There is no method that accepts a second user id. A caller who wants another user calls `for` again.
 

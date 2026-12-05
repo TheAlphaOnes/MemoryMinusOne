@@ -318,6 +318,15 @@ export function createPort(db: MemoryDatabase): MemoryPort {
         email: row.email == null ? null : String(row.email),
       };
     },
+    async deleteUser(userId) {
+      await db.transaction(async (tx) => {
+        for (const table of memoryTableNames) {
+          if (table === "mmo_user") continue;
+          await tx.execute(sql`delete from ${sql.identifier(table)} where user_id = ${userId}`);
+        }
+        await tx.execute(sql`delete from mmo_user where id = ${userId}`);
+      });
+    },
     async updateIdentity(userId, input) {
       await db.execute(sql`
         update mmo_user set name = ${input.name}, timezone = ${input.timezone}, email = ${input.email}
