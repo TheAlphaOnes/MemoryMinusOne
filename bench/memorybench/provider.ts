@@ -241,12 +241,13 @@ export class MmoProvider {
   }
 
   async clear(containerTag: string): Promise<void> {
-    if (!this.client) return;
+    if (!this.memory) return;
     this.handles.delete(containerTag);
-    for (const table of ["mmo_decision", "mmo_embedding", "mmo_profile", "mmo_todo", "mmo_session_recap", "mmo_head", "mmo_file_revision", "mmo_commit"]) {
-      await this.client.query(`delete from ${table} where user_id = $1`, [containerTag]);
+    try {
+      await this.memory.users.delete(containerTag);
+    } catch (error) {
+      if (!(error instanceof MemoryError) || error.code !== "unknown_user") throw error;
     }
-    await this.client.query("delete from mmo_user where id = $1", [containerTag]);
   }
 
   async close(): Promise<void> {

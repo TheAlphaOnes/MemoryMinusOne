@@ -25,7 +25,8 @@
     "test:live": "tsx test/live.ts",
     "test:eve": "pnpm --dir test/eve eval",
     "bench": "vitest run --config vitest.bench.config.ts",
-    "bench:locomo": "tsx bench/locomo/run.ts"
+    "bench:locomo": "tsx bench/locomo/run.ts",
+    "bench:longmemeval": "tsx bench/longmemeval/run.ts"
   },
   "packageManager": "pnpm@10.28.2",
   "keywords": [
