@@ -22,7 +22,7 @@ Every table, index, and enum name starts with `mmo_`.
 
 Every query that reads or writes memory includes the user id. A function that can return a row without a user id is a bug. A query that joins two users' rows is a bug.
 
-History rows are inserted. They are not updated to hide a mistake. A correction is a new revision. A cache that is allowed to be replaced in place is named as a cache, and today that is only `mmo_profile` and `mmo_head`.
+History rows are inserted. They are not updated to hide a mistake. The one removal is `users.delete`, which erases everything a user owns on request. It is erasure, not a correction. A correction is a new revision. A cache that is allowed to be replaced in place is named as a cache, and today that is only `mmo_profile` and `mmo_head`.
 
 ## Models
 

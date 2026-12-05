@@ -81,6 +81,8 @@ export type EmbeddingRow = {
 export interface MemoryPort {
   insertUser(input: UserRow): Promise<void>;
   getUser(userId: string): Promise<UserRow | null>;
+  /** Removes every row the user owns, in every mmo_ table, in one transaction. */
+  deleteUser(userId: string): Promise<void>;
   updateIdentity(userId: string, input: { name: string | null; timezone: string | null; email: string | null }): Promise<void>;
   commit(input: {
     userId: string;
