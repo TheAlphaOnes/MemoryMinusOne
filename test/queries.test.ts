@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import type { MemoryDatabase } from "../src/adapter/index.ts";
 import { createMemory, inspectMemoryTables, memoryIndexNames } from "../src/index.ts";
+import { vectorModel } from "./fakes.ts";
 import { closeAll, committed, setup } from "./harness.ts";
 
 afterAll(closeAll);
@@ -128,5 +129,28 @@ describe("write path", () => {
     expect(rows[4]?.commit_id).toBeNull();
     const commits = await raw(`select count(*)::int as n from mmo_commit where user_id = 'ada'`);
     expect(Number(commits[0]?.n)).toBe(4);
+  });
+});
+
+describe("embedding storage", () => {
+  it("stores a large first embedding pass in batches and embeds nothing twice", async () => {
+    const { db, raw } = await setup();
+    let embedded = 0;
+    const base = vectorModel() as Exclude<ReturnType<typeof vectorModel>, string>;
+    const model = Object.assign(Object.create(base) as typeof base, {
+      doEmbed: async (options: { values: string[] }) => {
+        embedded += options.values.length;
+        return (base.doEmbed as (o: { values: string[] }) => ReturnType<typeof base.doEmbed>)(options);
+      },
+    });
+    const user = await createMemory({ db, models: { embedding: model } }).for("ada");
+    for (let index = 0; index < 620; index += 1) {
+      await user.decisions.apply({ action: "store", sector: "knowledge/facts/", fileId: `f${index}`, facts: [`fact ${index}`], reason: "seed" });
+    }
+    await user.search.embedding("fact");
+    expect(embedded).toBe(620 + 1);
+    expect(Number((await raw(`select count(*)::int as n from mmo_embedding where user_id = 'ada'`))[0]?.n)).toBe(620);
+    await user.search.embedding("fact");
+    expect(embedded).toBe(620 + 2);
   });
 });

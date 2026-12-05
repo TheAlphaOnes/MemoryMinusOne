@@ -115,7 +115,8 @@ export interface MemoryPort {
   completeTodo(userId: string, todoId: string, updatedAt: string): Promise<TodoRow | null>;
   getProfile(userId: string): Promise<ProfileRow | null>;
   setProfile(userId: string, profile: ProfileRow): Promise<void>;
-  upsertEmbedding(userId: string, row: EmbeddingRow): Promise<void>;
+  /** Stores vectors in batches, each batch one transaction, so a large first embedding pass is a few disk syncs, not one per file. */
+  upsertEmbeddings(userId: string, rows: EmbeddingRow[]): Promise<void>;
   listEmbeddings(userId: string, modelId: string): Promise<EmbeddingRow[]>;
   insertDecision(input: {
     userId: string;
