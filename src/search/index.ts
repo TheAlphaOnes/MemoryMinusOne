@@ -2,7 +2,7 @@ import type { EmbeddingModel } from "../model.js";
 import { embeddingModelId, embedQuery, embedValues } from "../model.js";
 import { MemoryError } from "../errors.js";
 import type { MemoryPort } from "../port/index.js";
-import { combineScores, cosine, lexicalScore, lexicalTier, rankLexical, renderMarkdown, sessionSector, type Ranked } from "../utilities/index.js";
+import { combineScores, cosine, rankLexical, renderMarkdown, sessionSector, type Ranked } from "../utilities/index.js";
 
 export type SearchHit = {
   fileId: string;
@@ -55,8 +55,8 @@ export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel) 
         section: hit.section,
         kind: hit.kind,
         reliable: hit.reliable,
-        score: lexicalScore(hit.tier),
-        lexical: lexicalScore(hit.tier),
+        score: hit.score,
+        lexical: hit.score,
       }));
     },
     async embedding(
@@ -131,7 +131,7 @@ export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel) 
       const weights = options?.weights ?? { lexical: 0.5, embedding: 0.5 };
       const files = filterUnreliable(await candidates(port, userId), options?.includeUnreliable ?? true);
       const lexicalHits = new Map(
-        rankLexical(query, files, files.length).map((hit) => [hit.fileId, lexicalScore(hit.tier)] as const),
+        rankLexical(query, files, files.length).map((hit) => [hit.fileId, hit.score] as const),
       );
       const embeddingHits = new Map(
         (await this.embedding(userId, query, { model, limit: files.length, includeUnreliable: options?.includeUnreliable })).map(
@@ -143,13 +143,12 @@ export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel) 
         const lexical = lexicalHits.get(file.fileId) ?? 0;
         const embeddingScore = embeddingHits.get(file.fileId) ?? 0;
         if (lexical === 0 && embeddingScore === 0) continue;
-        const tier = lexicalTier(query, file);
         hits.push({
           fileId: file.fileId,
           section: file.section,
           kind: file.kind,
           reliable: file.reliable,
-          score: combineScores(lexicalScore(tier), embeddingScore, weights),
+          score: combineScores(lexical, embeddingScore, weights),
           lexical,
           embedding: embeddingScore,
         });

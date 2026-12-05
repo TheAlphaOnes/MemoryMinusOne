@@ -21,12 +21,18 @@ Case-insensitive match over the current files of this user. No model. No embeddi
 | File id, exact | 0, best | The id is the file's name. `dining` is the dining file. |
 | One alias, exact | 1 | This is the `takeout` → dining hit, and the `my gf` → person hit. |
 | Path segment, exact | 2 | `preferences` can surface files in that sector. Weaker than an alias, because the sector is broad. |
-| A token inside fact text | 3 | `pasta` inside the dining facts. |
+| Words shared with the fact text | 3, ranked by BM25 | `pasta` inside the dining facts. `What degree did I graduate with?` reaching the file that says `degree`. |
 | Nothing | miss | Not returned. |
 
-A query is split on whitespace. A file scores by its best tier. Exact means the whole query equals the id or the whole alias, after lowercasing both sides. A multi-word query (`romantic partner`, `Italian noodles I enjoy`) is exact against an alias only when the whole string is that alias. It also matches tier 3 when every token appears in the facts. Tokens are not stemmed. `noodle` does not match `noodles`.
+A file scores by its best tier. Exact means the whole query equals the id or the whole alias, after lowercasing both sides. A multi-word query (`romantic partner`, `Italian noodles I enjoy`) is exact against an alias only when the whole string is that alias.
 
-Inside one tier, more matched aliases beat fewer, then the file whose `HEAD` commit is newer beats the older one. Recency is a tiebreak, not a tier. Instinct was good at recency when the words hit. It was not good at paraphrase. We do not promote a file only because it is new.
+Tier 3 is word matching. The query and each file's facts are lowercased and split into words and numbers. Punctuation goes, and so do common words (`what`, `did`, `I`, `the`), which say nothing about which file is meant. A file that shares at least one remaining word with the query is a hit, ranked by BM25 over this user's files: a rare word counts for more than a common one, a repeated word for more than a single use, and a long file does not win only by being long. Words are not stemmed. `noodle` does not match `noodles`.
+
+Tier 3 used to require every word of the query to appear in the file. That suited a one-word probe and failed a question: `What degree did I graduate with?` matched nothing, because no file contains `what` and `with?` alongside `degree`. On LongMemEval_S the change took lexical search from almost never finding the evidence to finding all of it in the top ten sessions for 81.5% of questions (see [benchmarks](../benchmarks.md)).
+
+`score` is in 0..1 so it can be combined with an embedding score: tiers 0, 1, and 2 score 1, 0.75, and 0.5, and a word match scores up to 0.25, scaled against the best word match for that query.
+
+Inside one tier, reliable files beat unreliable ones, then a higher score beats a lower one, then more matched aliases beat fewer, then the file whose `HEAD` commit is newer beats the older one. Recency is a tiebreak, not a tier. Instinct was good at recency when the words hit. It was not good at paraphrase. We do not promote a file only because it is new.
 
 ### The probe image, as tests
 
@@ -34,7 +40,7 @@ Inside one tier, more matched aliases beat fewer, then the file whose `HEAD` com
 | --- | --- |
 | `pasta` | Dining first, because the fact text contains the token. |
 | `takeout` | Dining first, because `takeout` is an alias, even if no fact says it. |
-| `Italian noodles I enjoy` | No hit, unless some alias or fact contains every token. The reported dining file does not. The test asserts the absence. |
+| `Italian noodles I enjoy` | No hit, unless some alias or fact shares one of `italian`, `noodles`, `enjoy`. The reported dining file does not. The test asserts the absence. |
 | `pazta` | No hit. We do not run edit distance. The test asserts the absence. |
 | A person's name, `my gf`, `romantic partner` | That person first, when those strings are aliases on the file. |
 | That name plus an extra character | No special case. It hits only if a token or an alias still matches exactly. We do not claim the image's last row. |
@@ -83,7 +89,7 @@ Runs both channels. If no embedding model was passed, throws `embedding_required
 
 A file's combined score is `weights.lexical * lexicalScore + weights.embedding * embeddingScore`.
 
-Lexical score is `1` at tier 0, `0.75` at tier 1, `0.5` at tier 2, `0.25` at tier 3, and `0` on a miss. Embedding score is the cosine, or `0` if that channel missed the file. Weights default to equal. They must be non-negative and not both zero, or the call is `invalid_weights`.
+Lexical score is `1` at tier 0, `0.75` at tier 1, `0.5` at tier 2, up to `0.25` for a word match (the best word match for the query gets `0.25`, the others their BM25 share of it), and `0` on a miss. Embedding score is the cosine, or `0` if that channel missed the file. Weights default to equal. They must be non-negative and not both zero, or the call is `invalid_weights`.
 
 A file missed by both is absent. A file hit by one is present, scored with a zero from the other. That is how `pasta` still wins when embeddings are lukewarm, and how `Italian noodles` can surface when lexical is zero, as long as the embedding score carries it.
 

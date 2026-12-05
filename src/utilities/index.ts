@@ -108,28 +108,98 @@ export type Ranked = {
   key: string;
 };
 
+/**
+ * Words too common to say anything about which file a query means. Without
+ * this list, "what did I say about pasta" would rank files by "what" and "I".
+ */
+const stopwords = new Set(
+  (
+    "a an and are as at be been but by can could did do does for from had has have how i if in into is it its " +
+    "me my of on or our so than that the their them then there these they this to was we were what when where " +
+    "which who whom why will with would you your about any all am also just more most no not only other some such very"
+  ).split(" "),
+);
+
+/** Lowercased words and numbers, without punctuation or stopwords. Not stemmed: noodle does not match noodles. */
+export function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((token) => token.length > 0 && !stopwords.has(token));
+}
+
+/**
+ * The exact tiers: the whole query is the file id (0), one alias (1), or one
+ * path segment (2). A file that only shares words with the query is ranked by
+ * rankLexical instead, and gets tier 3.
+ */
 export function lexicalTier(query: string, file: Ranked): number | null {
   const q = query.trim().toLowerCase();
   if (file.fileId.toLowerCase() === q) return 0;
   if (file.aliases.some((alias) => alias.toLowerCase() === q)) return 1;
   const segments = file.section.split("/").filter((part) => part.length > 0);
   if (segments.some((segment) => segment.toLowerCase() === q)) return 2;
-  const tokens = q.split(/\s+/).filter((token) => token.length > 0);
-  const hay = file.factsText.toLowerCase();
-  if (tokens.length > 0 && tokens.every((token) => hay.includes(token))) return 3;
   return null;
 }
 
-export function rankLexical(query: string, files: Ranked[], limit: number): Array<Ranked & { tier: number }> {
+/**
+ * BM25 (k1 1.2, b 0.75, the always-positive idf) of each file's facts
+ * against the query's words, over this set of files. Files that share no
+ * word with the query are left out.
+ */
+function bm25(queryTokens: string[], files: Ranked[]): Map<string, number> {
+  const scores = new Map<string, number>();
+  if (queryTokens.length === 0 || files.length === 0) return scores;
+  const k1 = 1.2;
+  const b = 0.75;
+  const wanted = new Set(queryTokens);
+  const docs = files.map((file) => {
+    const tokens = tokenize(file.factsText);
+    const counts = new Map<string, number>();
+    for (const token of tokens) if (wanted.has(token)) counts.set(token, (counts.get(token) ?? 0) + 1);
+    return { file, length: tokens.length, counts };
+  });
+  const average = docs.reduce((total, doc) => total + doc.length, 0) / docs.length || 1;
+  const idf = new Map<string, number>();
+  for (const token of wanted) {
+    const containing = docs.filter((doc) => doc.counts.has(token)).length;
+    idf.set(token, Math.log(1 + (docs.length - containing + 0.5) / (containing + 0.5)));
+  }
+  for (const doc of docs) {
+    let score = 0;
+    for (const token of queryTokens) {
+      const tf = doc.counts.get(token) ?? 0;
+      if (tf === 0) continue;
+      score += ((idf.get(token) ?? 0) * tf * (k1 + 1)) / (tf + k1 * (1 - b + (b * doc.length) / average));
+    }
+    if (score > 0) scores.set(doc.file.fileId, score);
+  }
+  return scores;
+}
+
+export type LexicalHit = Ranked & { tier: number; score: number };
+
+/**
+ * Exact matches first, by tier. Then files that share words with the query,
+ * by BM25. score is in 0..1 so it can be combined with an embedding score:
+ * tiers 0, 1, 2 are 1, 0.75, 0.5, and word matches scale up to 0.25 for the
+ * best one in this set.
+ */
+export function rankLexical(query: string, files: Ranked[], limit: number): LexicalHit[] {
   const q = query.trim();
   if (q.length === 0) throw new MemoryError("invalid_query");
-  const hits = files.flatMap((file) => {
+  const words = bm25(tokenize(q), files);
+  const best = Math.max(0, ...words.values());
+  const hits = files.flatMap((file): LexicalHit[] => {
     const tier = lexicalTier(q, file);
-    return tier === null ? [] : [{ ...file, tier }];
+    if (tier !== null) return [{ ...file, tier, score: lexicalScore(tier) }];
+    const match = words.get(file.fileId);
+    return match === undefined ? [] : [{ ...file, tier: 3, score: (0.25 * match) / best }];
   });
   hits.sort((a, b) => {
     if (a.tier !== b.tier) return a.tier - b.tier;
     if (a.reliable !== b.reliable) return a.reliable ? -1 : 1;
+    if (a.score !== b.score) return b.score - a.score;
     const aAliases = a.aliases.filter((alias) => alias.toLowerCase() === q.toLowerCase()).length;
     const bAliases = b.aliases.filter((alias) => alias.toLowerCase() === q.toLowerCase()).length;
     if (aAliases !== bAliases) return bAliases - aAliases;
@@ -154,12 +224,11 @@ export function cosine(left: number[], right: number[]): number {
   return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
 }
 
-export function lexicalScore(tier: number | null): number {
+/** The score of an exact tier. Word matches are scored by rankLexical. */
+export function lexicalScore(tier: number): number {
   if (tier === 0) return 1;
   if (tier === 1) return 0.75;
-  if (tier === 2) return 0.5;
-  if (tier === 3) return 0.25;
-  return 0;
+  return 0.5;
 }
 
 export function combineScores(lexical: number, embedding: number, weights: { lexical: number; embedding: number }): number {
