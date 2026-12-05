@@ -71,6 +71,8 @@ export type MmoProviderConfig = {
    * local decision model; prism through Sarvam Prism, the hosted one.
    */
   ingest?: "raw" | "laya" | "prism";
+  /** Prefix each stored turn with its session date. */
+  dated?: boolean;
   decision?: { model?: string; baseUrl?: string; minConfidence?: number };
 };
 
@@ -108,6 +110,8 @@ export class MmoProvider {
   private embedding: EmbeddingModel | null = null;
   private weights: { lexical: number; embedding: number } | undefined;
   private ingestMode: "raw" | "laya" | "prism" = "raw";
+  /** Prefix each stored turn with its session date, as an application that keeps dates would. */
+  private dated = false;
   private decision = { model: decisionModel, baseUrl: systemOneBaseUrl, minConfidence: 0 };
 
   async initialize(config: MmoProviderConfig & { apiKey?: string; baseUrl?: string }): Promise<void> {
@@ -115,6 +119,7 @@ export class MmoProvider {
     this.embedding = config.embedding ?? defaultEmbedding();
     this.weights = config.weights;
     this.ingestMode = config.ingest ?? "raw";
+    this.dated = config.dated ?? false;
     this.decision = {
       model: config.decision?.model ?? decisionModel,
       baseUrl: config.decision?.baseUrl ?? systemOneBaseUrl,
@@ -184,7 +189,9 @@ export class MmoProvider {
 
         const diaId = message.diaId ?? `${session.sessionId}#${index}`;
         const fileId = toFileId(diaId);
-        const fact = message.speaker ? `${message.speaker}: ${text}` : text;
+        const said = message.speaker ? `${message.speaker}: ${text}` : text;
+        const date = typeof session.metadata?.date === "string" ? session.metadata.date : undefined;
+        const fact = this.dated && date ? `[${date}] ${said}` : said;
 
         try {
           if (this.ingestMode === "laya" || this.ingestMode === "prism") {

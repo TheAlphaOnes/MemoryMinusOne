@@ -129,6 +129,7 @@ async function main() {
     embedding: cachedEmbedding(embeddingModel(), join(process.cwd(), "bench", "locomo", "data", "embeddings.jsonl")),
     channel: "combined",
     ingest: option("decide") === "laya" ? "laya" : option("decide") === "prism" ? "prism" : "raw",
+    dated: process.argv.includes("--dated"),
   });
 
   const ingestStart = Date.now();
