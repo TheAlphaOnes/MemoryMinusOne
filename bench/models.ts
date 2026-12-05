@@ -1,5 +1,6 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { EmbeddingModel } from "ai";
+import { layaDecisionModel } from "../src/index.ts";
 
 /**
  * Ollama serves an OpenAI-compatible API on /v1, which is enough for the
@@ -17,6 +18,6 @@ export const embeddingModel: EmbeddingModel = ollama.embeddingModel(
   process.env.OLLAMA_EMBED_MODEL ?? "embeddinggemma-2:270m",
 );
 
-export const decisionModel = process.env.OLLAMA_DECISION_MODEL ?? "laya:421m-typed-decisions-mlx-fp16";
+export const decisionModel = process.env.OLLAMA_DECISION_MODEL ?? layaDecisionModel;
 
 export const systemOneBaseUrl = baseUrl;

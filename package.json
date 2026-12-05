@@ -17,6 +17,7 @@
     "build": "tsc",
     "typecheck": "tsc -p tsconfig.check.json",
     "test": "vitest run",
+    "test:laya": "MMO_LIVE=1 vitest run test/laya.live.test.ts",
     "test:live": "tsx test/live.ts",
     "test:eve": "pnpm --dir test/eve eval",
     "bench": "vitest run --config vitest.bench.config.ts",
