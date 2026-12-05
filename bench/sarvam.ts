@@ -65,11 +65,15 @@ export function limiter(limit: number) {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-class Retryable extends Error {}
+class Retryable extends Error {
+  constructor(message: string, readonly waitMs?: number) {
+    super(message);
+  }
+}
 
 /** POST JSON to Sarvam with retries. A 4xx other than 429 is a bug in the request and is thrown at once. */
 export async function sarvamPost<T>(path: string, body: unknown, options: { attempts?: number; timeoutMs?: number; model?: string } = {}): Promise<T> {
-  const attempts = options.attempts ?? 8;
+  const attempts = options.attempts ?? 20;
   let last: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
@@ -80,7 +84,9 @@ export async function sarvamPost<T>(path: string, body: unknown, options: { atte
         signal: AbortSignal.timeout(options.timeoutMs ?? 180_000),
       });
       if (response.status === 429 || response.status >= 500) {
-        throw new Retryable(`${response.status} ${(await response.text().catch(() => "")).slice(0, 200)}`);
+        // A rate limit says how long to wait; honour it rather than guessing.
+        const after = Number(response.headers.get("retry-after"));
+        throw new Retryable(`${response.status} ${(await response.text().catch(() => "")).slice(0, 200)}`, Number.isFinite(after) && after > 0 ? after * 1000 : undefined);
       }
       if (!response.ok) throw new Error(`sarvam ${path} ${response.status}: ${(await response.text().catch(() => "")).slice(0, 400)}`);
       return (await response.json()) as T;
@@ -93,7 +99,8 @@ export async function sarvamPost<T>(path: string, body: unknown, options: { atte
         row.retries += 1;
         usage.set(options.model, row);
       }
-      await sleep(Math.min(60_000, 1000 * 2 ** attempt) * (0.5 + Math.random()));
+      const backoff = Math.min(60_000, 1000 * 2 ** attempt) * (0.5 + Math.random());
+      await sleep(error instanceof Retryable && error.waitMs ? Math.max(error.waitMs, 1000) : backoff);
     }
   }
   throw new Error(`sarvam ${path} failed after ${attempts} attempts`, { cause: last });
@@ -104,16 +111,18 @@ type ChatResponse = {
   usage?: { prompt_tokens: number; completion_tokens: number; prompt_tokens_details?: { cached_tokens?: number } };
 };
 
-/** One chat completion with reasoning off. Returns the text and records the tokens. */
-export async function chat(model: string, prompt: string, options: { maxTokens?: number } = {}): Promise<string> {
+/** One chat completion, reasoning off unless asked for. Returns the text and records the tokens. */
+export async function chat(model: string, prompt: string, options: { maxTokens?: number; reasoning?: "none" | "low" | "medium" | "high" } = {}): Promise<string> {
+  const reasoning = options.reasoning ?? "none";
   const response = await sarvamPost<ChatResponse>(
     "/v2/chat/completions",
     {
       model,
       messages: [{ role: "user", content: prompt }],
       temperature: 0,
-      max_tokens: options.maxTokens ?? 512,
-      reasoning_effort: "none",
+      // Reasoning tokens count against max_tokens, so leave room for them.
+      max_tokens: (options.maxTokens ?? 512) + (reasoning === "none" ? 0 : 4096),
+      reasoning_effort: reasoning,
     },
     { model },
   );
