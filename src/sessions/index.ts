@@ -12,12 +12,16 @@ function asStrings(value: unknown): string[] | null {
 
 export function createSessions(port: MemoryPort) {
   return {
-    async open(userId: string, sessionId: string) {
-      return port.openSession(userId, sessionId, new Date().toISOString());
-    },
     async compact(
       userId: string,
-      input: { sessionId: string; messages: ChatMessage[]; model?: LanguageModel; fromMessageId?: string; toMessageId?: string },
+      input: {
+        sessionId: string;
+        messages: ChatMessage[];
+        model?: LanguageModel;
+        fromMessageId?: string;
+        toMessageId?: string;
+        startedAt?: string;
+      },
     ) {
       if (!input.model) throw new MemoryError("model_required");
       const raw = await askJson(
@@ -38,7 +42,9 @@ export function createSessions(port: MemoryPort) {
       if (!anchors || !openLoops || !identifiers || !completed) throw new MemoryError("invalid_recap");
       const previous = await port.readSession(userId, input.sessionId);
       await port.writeSession(userId, input.sessionId, {
-        openedAt: previous?.openedAt,
+        // A session is created by its first compaction. When the chat began is
+        // the caller's to say; without it, the first compaction stands in.
+        openedAt: previous?.openedAt ?? input.startedAt,
         writtenAt: new Date().toISOString(),
         fromMessageId: input.fromMessageId ?? input.messages.find((message) => message.id)?.id ?? null,
         toMessageId: input.toMessageId ?? [...input.messages].reverse().find((message) => message.id)?.id ?? null,

@@ -9,9 +9,6 @@ application                              library
 create the user, once                    users.create
 set name, timezone, email                profile.setIdentity
 
-when a chat starts
-  sessions.open(session)           ──►   an empty file under sessions/, reliable false, no commit
-
 on a turn
   messages stay here
   context.assemble(session)        ──►   identity, one-pager, todo index, the session directive, session id
@@ -42,7 +39,7 @@ when the application wants the one-pager caught up
 | --- | --- | --- |
 | Identity | `users.create`, `profile.setIdentity` | dream, decision, tools, context |
 | Reliable file tree | `decisions.apply`, `dream` through versioning | tools, context, sessions, profile |
-| Session files | `sessions.open`, `sessions.compact` | decision, dream, tools |
+| Session files | `sessions.compact` | decision, dream, tools |
 | History rows | versioning, called by apply and dream | everyone else |
 | One-pager | `profile.refresh` | dream directly, tools, context |
 | Recap | `sessions.compact` | decision, dream, tools |
@@ -60,7 +57,7 @@ Old wording, including a fact a dream has since corrected, is visible only if th
 ## Ordering that matters
 
 - `decide` then `apply`. Reversing them is impossible. `apply` does not think.
-- `open` when the chat starts. `compact` when the developer says it is ready. Neither files a durable memory.
+- `compact` when the developer says the chat is ready. It does not file a durable memory.
 - `decide` consumes the session directive and still does not write it. A durable file from that chat is a ticket the plugin actually returns.
 - A dream with `refreshProfile` refreshes after its commits, so the page is not built from the pre-dream tree.
 - `assemble` does not refresh, compact, or dream. If the application wants a fresh page on this turn, it refreshes first, then assembles.
@@ -71,7 +68,7 @@ Old wording, including a fact a dream has since corrected, is visible only if th
 2. `decide` on "I love pasta." The ticket stores `knowledge/preferences`, id `dining`, aliases including `pasta` and `takeout`.
 3. `apply`. One commit.
 4. `search.lexical("takeout")` ranks dining. `search.lexical("Italian noodles I enjoy")` does not.
-5. The chat started with `sessions.open`. It ends with `sessions.compact`. The reliable tree does not change. `sessions/` now has the recap, marked unreliable.
+5. The chat ends with `sessions.compact`. The reliable tree does not change. `sessions/` now has the recap, marked unreliable.
 6. The next turn `assemble`s and gets the recap plus identity. The model can `grep` pasta.
 7. Later, `dream({ mode: "standard" })` generalizes the one-off wording. `show` on the parent still has it.
 8. With an embedding model, `search.embedding("Italian noodles I enjoy")` can rank dining. Lexical still does not.

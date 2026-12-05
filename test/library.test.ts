@@ -175,10 +175,7 @@ describe("decision", () => {
 describe("sessions, profile, todos, context", () => {
   it("keeps a session out of history and assembles five blocks", async () => {
     const { user } = await setup();
-    await user.sessions.open({ sessionId: "chat-1" });
-    const listed = await user.files.list("sessions");
-    expect(listed).toEqual([{ type: "file", id: "chat-1", path: "sessions/", kind: "session", reliable: false }]);
-    expect((await user.history.log()).length).toBe(0);
+    expect(await user.files.list("sessions")).toEqual([]);
     const model = textModel(JSON.stringify({
       anchors: ["dinner"],
       openLoops: ["order pasta"],
@@ -186,6 +183,7 @@ describe("sessions, profile, todos, context", () => {
       completed: ["asked"],
     }));
     await user.sessions.compact({ sessionId: "chat-1", messages: [{ role: "user", content: "pasta tonight" }], model });
+    expect(await user.files.list("sessions")).toEqual([{ type: "file", id: "chat-1", path: "sessions/", kind: "session", reliable: false }]);
     expect((await user.history.log()).length).toBe(0);
     expect(await user.history.show).toBeTypeOf("function");
     await user.profile.setIdentity({ name: "Ada", timezone: "Asia/Kolkata", email: "ada@example.com" });

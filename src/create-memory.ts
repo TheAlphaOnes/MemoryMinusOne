@@ -73,7 +73,6 @@ export function createMemory(options: {
         dream: (input: { mode: DreamMode; model?: LanguageModel; refreshProfile?: boolean }) =>
           dream.run(userId, { ...input, model: input.model ?? language }),
         sessions: {
-          open: (input: { sessionId: string }) => sessions.open(userId, input.sessionId),
           compact: (input: {
             sessionId: string;
             messages: ChatMessage[];
@@ -82,6 +81,8 @@ export function createMemory(options: {
             fromMessageId?: string;
             /** The last message the recap covers. Defaults to the last message with an id. */
             toMessageId?: string;
+            /** When the chat began, as an ISO time. Defaults to this compaction, and is kept by later ones. */
+            startedAt?: string;
           }) =>
             sessions.compact(userId, { ...input, model: input.model ?? language }),
           read: (sessionId: string) => sessions.read(userId, sessionId),

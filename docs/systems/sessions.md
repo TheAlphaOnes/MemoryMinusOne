@@ -4,27 +4,28 @@ A session is one conversation between the application and its agent. The library
 
 That summary is a file in the virtual filesystem, under `sessions/`, with kind `session` and `reliable: false`. It is a special type on purpose. A chat summary is not a fact, and a later memory write must not treat it as one. Search can still find it, and every hit from it carries the section `sessions/` and `reliable: false`. See [search](search.md) and [files](files.md).
 
-It is not a commit. `open` and `compact` do not move `mmo_head`. Dreaming and profile refresh skip this section. The answering model still consumes the summary on the next turn, through the context packet.
+It is not a commit. `compact` does not move `mmo_head`. Dreaming and profile refresh skip this section. The answering model still consumes the summary on the next turn, through the context packet.
 
 ## When it is written
 
-The developer calls `open` when a chat starts, and `compact` when that chat should be folded. We do not watch the chat, we do not compact because a token count crossed a line, and opening a session does not compact it. Instinct stopped compacting past a ceiling. That ceiling belonged to their harness. The application can keep that policy itself. The library just runs when called.
+The developer calls `compact` when a chat should be folded. We do not watch the chat, and we do not compact because a token count crossed a line. Instinct stopped compacting past a ceiling. That ceiling belonged to their harness. The application can keep that policy itself. The library just runs when called.
 
 ```ts
-await user.sessions.open({ sessionId })
-
 await user.sessions.compact({
   sessionId,
   messages,
   model,
+  startedAt, // optional: when the chat began
 })
 
 await user.sessions.read(sessionId)
 ```
 
-The developer calls `open` when a chat starts. That creates the empty `sessions/` file. The developer calls `compact` when the chat is ready to be folded (it ended, the context filled, or whenever they choose). The library does not do either because a message arrived.
+The developer calls `compact` when the chat is ready to be folded (it ended, the context filled, or whenever they choose). The first compaction creates the `sessions/` file. There is no separate call to open a session: before its first compaction a session reads as an empty recap, which is all an open would have stored. The library does not compact because a message arrived.
 
-`sessionId` is the application's id. We store it. We do not invent a second one. `open` on an id that already exists returns the existing file and writes nothing.
+`sessionId` is the application's id. We store it. We do not invent a second one.
+
+`startedAt` is when the chat began, as an ISO time. The first compaction stores it as `openedAt`, and later compactions keep it. Without it, the first compaction's time stands in.
 
 `messages` is the slice the application wants summarized. We do not fetch messages from anywhere. If the application sends the whole chat, the recap covers the whole chat. If it sends the tail since the last compact, the recap covers that tail, and the previous recap is replaced rather than merged. Merging is the model's job only if the application included the previous recap in `messages`. We do not secretly prepend it.
 
@@ -32,12 +33,12 @@ The developer calls `open` when a chat starts. That creates the empty `sessions/
 
 ## What is stored
 
-One row in `mmo_session_recap` per user and session. `open` inserts it, with empty recap fields and `openedAt`. A later compact replaces the recap fields and sets `writtenAt`. Recaps are not versioned. If the application needs the old recap, it keeps it. History is for reliable files.
+One row in `mmo_session_recap` per user and session. The first compact inserts it with `openedAt`. Each compact replaces the recap fields and sets `writtenAt`. Recaps are not versioned. If the application needs the old recap, it keeps it. History is for reliable files.
 
 | Field | Meaning |
 | --- | --- |
 | `sessionId` | The application's conversation id. This is also the file id under `sessions/`. |
-| `openedAt` | When the developer opened the chat |
+| `openedAt` | When the chat began: `startedAt` if the first compaction gave one, otherwise that compaction's time |
 | `writtenAt` | When the latest compact finished. Empty until then. |
 | `fromMessageId`, `toMessageId` | The range the application labeled, if it passed ids. Empty if it did not. |
 | `anchors` | The few facts the rest of the chat hangs off |
@@ -58,13 +59,11 @@ Those four parts are the recap in the context image, which was about 8,750 token
 - It does not create a file under `comms/phone/` or `timeline/daily/`. Those are durable sectors. A conversation digest gets there only if a decision ticket says so.
 - It does not mark the session file reliable.
 
-If `compact` is called for a session that was never opened, it opens it and then writes the recap. The developer was supposed to call `open` when the chat started. Compact still does the right write rather than failing closed on a forgotten open.
-
 Promoting a line out of a recap into a reliable file is a separate call: `decisions.decide` with `source: "session"`, then `apply`. `decide` is given the session summary as an untrusted directive. It is not copied into the ticket by the core. See [decision](decision.md). Dreaming does not read `sessions/`.
 
 ## Read
 
-`read` returns the recap or a typed empty: no anchors, no loops, no identifiers, no completed work, and no `writtenAt`. A session that was opened but not compacted is that empty recap plus `openedAt`. A session that was never opened is empty too, not `unknown_session`. The first turn is not an error.
+`read` returns the recap or a typed empty: no anchors, no loops, no identifiers, no completed work, and no `writtenAt`. A session that has not been compacted yet is empty, not `unknown_session`. The first turn is not an error.
 
 [context](context.md) uses this empty. A missing recap is an empty block in the packet. The block is still the session directive: this is what the model consumes when the user sends the next message.
 
@@ -79,6 +78,5 @@ Promoting a line out of a recap into a reliable file is a separate call: `decisi
 ## Invariants
 
 - After `compact`, `mmo_head` is unchanged. `files.list("sessions")` does show the session.
-- After `open`, there is still no commit.
 - After a failed parse, `read` returns the previous recap.
 - `read` for user A never returns user B's session, even if the session id string matches.
