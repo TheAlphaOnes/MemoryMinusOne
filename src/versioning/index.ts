@@ -1,5 +1,5 @@
 import { MemoryError } from "../errors.js";
-import type { Actor, CommitFile, CommitRow, FileRevision, MemoryPort } from "../port/index.js";
+import type { Actor, CommitDecision, CommitFile, CommitRow, FileRevision, MemoryPort } from "../port/index.js";
 import { isStringArray, renderMarkdown } from "../utilities/index.js";
 
 export type FileView = {
@@ -36,7 +36,7 @@ function view(file: FileRevision | CommitFile): FileView {
 
 export function createVersioning(port: MemoryPort) {
   return {
-    async commit(input: { userId: string; actor: Actor; message: string; files: CommitFile[] }) {
+    async commit(input: { userId: string; actor: Actor; message: string; files: CommitFile[]; decision?: CommitDecision }) {
       // Every write reaches the tree through here, and the adapter reads these
       // columns back as string arrays. A row of any other shape would make
       // every later read of this user's tree fail, so it never gets written.

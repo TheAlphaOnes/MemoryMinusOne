@@ -54,6 +54,8 @@ export type SessionRow = {
 /** One message of a chat as the application handed it to compact. */
 export type TranscriptMessage = { id?: string; role: string; content: string };
 
+export type CommitDecision = { action: string; reason: string; ticket: unknown; createdAt: string };
+
 export type TodoRow = {
   id: string;
   title: string;
@@ -89,6 +91,8 @@ export interface MemoryPort {
     actor: Actor;
     message: string;
     files: CommitFile[];
+    /** The decision this commit carries out, written in the same transaction. */
+    decision?: CommitDecision;
   }): Promise<{ commitId: string; parentId: string | null }>;
   log(userId: string): Promise<CommitRow[]>;
   getCommit(userId: string, commitId: string): Promise<CommitRow | null>;

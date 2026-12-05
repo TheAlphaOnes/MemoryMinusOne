@@ -34,7 +34,7 @@ Columns are settled in the phase that first writes the table. The responsibiliti
 
 | Table | Holds | Who writes | Replace in place? |
 | --- | --- | --- | --- |
-| `mmo_user` | Id, name, timezone, email | [users](users.md) | Yes, identity fields only |
+| `mmo_user` | Id, name, timezone, email, and `head_commit_id`, the user's latest commit | [users](users.md) | Yes: identity fields, and the head pointer on each commit |
 | `mmo_commit` | User, parent, actor, message, time | [versioning](versioning.md) | No |
 | `mmo_file_revision` | File as of one commit: id, path, kind, aliases, facts, links | [versioning](versioning.md) | No |
 | `mmo_head` | User + file id → current revision | [versioning](versioning.md) | Yes. This pointer is the current tree. |

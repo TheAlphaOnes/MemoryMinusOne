@@ -77,8 +77,13 @@ const ensureStatements = [
     id text primary key,
     name text,
     timezone text,
-    email text
+    email text,
+    head_commit_id text
   )`,
+  // The latest commit, kept on the row every commit already locks, so finding
+  // a write's parent does not scan the user's history. Added in place to
+  // tables created before it; a null is backfilled by the next commit.
+  sql`alter table mmo_user add column if not exists head_commit_id text`,
   sql`create table if not exists mmo_commit (
     id text primary key,
     user_id text not null,
@@ -286,7 +291,8 @@ function sessionFrom(row: Record<string, unknown>): SessionRow {
 export function createPort(db: MemoryDatabase): MemoryPort {
   assertPostgres(db);
 
-  async function headCommitId(userId: string, tx: MemoryDatabase = db): Promise<string | null> {
+  /** The latest commit found from history: the one with no child. Used once per user, to backfill head_commit_id. */
+  async function scanHeadCommitId(userId: string, tx: MemoryDatabase): Promise<string | null> {
     const found = rowsOf(
       await tx.execute(sql`
         select id from mmo_commit c
@@ -335,8 +341,8 @@ export function createPort(db: MemoryDatabase): MemoryPort {
     },
     async commit(input) {
       return db.transaction(async (tx) => {
-        await tx.execute(sql`select id from mmo_user where id = ${input.userId} for update`);
-        const parentId = await headCommitId(input.userId, tx);
+        const locked = rowsOf(await tx.execute(sql`select head_commit_id from mmo_user where id = ${input.userId} for update`))[0];
+        const parentId = locked?.head_commit_id != null ? String(locked.head_commit_id) : await scanHeadCommitId(input.userId, tx);
         const commitId = newId();
         const createdAt = now();
         await tx.execute(sql`
@@ -362,6 +368,15 @@ export function createPort(db: MemoryDatabase): MemoryPort {
               on conflict (user_id, file_id) do update set revision_id = excluded.revision_id
             `);
           }
+        }
+        await tx.execute(sql`update mmo_user set head_commit_id = ${commitId} where id = ${input.userId}`);
+        if (input.decision) {
+          // The audit row commits with the change it records: one disk sync, and
+          // never a commit without its decision or a decision without its commit.
+          await tx.execute(sql`
+            insert into mmo_decision (id, user_id, action, reason, ticket, commit_id, created_at)
+            values (${newId()}, ${input.userId}, ${input.decision.action}, ${input.decision.reason}, ${jsonParam(input.decision.ticket)}, ${commitId}, ${input.decision.createdAt})
+          `);
         }
         return { commitId, parentId };
       });
