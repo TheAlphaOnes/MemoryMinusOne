@@ -25,7 +25,7 @@ Closed over the user id from `memory.for`. None of them takes a user id argument
 
 `grep` is lexical on purpose. The probe image is a keyword search. When the memory has an embedding model, `user.tools()` also returns `search`, over combined search; without one it does not, so the tool list never offers a tool that cannot run.
 
-Both return each hit's text, cut to 400 characters. The first version returned ids only, and an agent had to `read` each hit to know what it said. In the Eve benchmark (sarvam-105b, 300 LoCoMo questions) an agent with those tools read one to three of twenty hits and answered "I do not know" when the answer was in a hit it never opened. It scored about 46%, against 72.7% for the same agent with a search tool that returned text. See docs/research on the benchmark branch.
+Both return each hit's text, cut to 400 characters. The first version returned ids only, and an agent had to `read` each hit to know what it said. In the Eve benchmark (sarvam-105b, 300 LoCoMo questions) an agent with those tools read one to three of twenty hits and answered "I do not know" when the answer was in a hit it never opened. It scored 38.3% on those 300 questions. With text on every hit and the `search` tool, the same agent scored 62.0% with half the tool calls (1.9 a question against 3.6). See docs/research on the benchmark branch.
 
 ## What is not in the set
 
@@ -72,7 +72,7 @@ The model reaches an old fact with `log` and then `show`. That is the "only if i
 
 ## Invariants
 
-- `user.tools()` returns the same nine names every time.
+- `user.tools()` returns the same names every time: nine, plus `search` when the memory has an embedding model.
 - Every execute uses the user id the handle was built with.
 - No execute takes a model argument.
 - No execute writes.
