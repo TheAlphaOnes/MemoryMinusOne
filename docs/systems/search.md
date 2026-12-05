@@ -59,7 +59,7 @@ Optional. `model` is an AI SDK embedding model. If the call and `createMemory` b
 
 ### What is stored
 
-One vector per current file, in `mmo_embedding`: user, file id, model id, and the vector as an array of numbers. No pgvector. No ANN index. Similarity is computed over this user's rows. One person's memory is small enough for that. An index later has to keep this function's signature.
+One vector per current file, in `mmo_embedding`: user, file id, model id, and the vector as an array of numbers. No pgvector. No ANN index. Similarity is computed over this user's rows, read 2,000 at a time and dropped once scored, so memory stays at one page however large the user's memory grows. Freshness is checked from file ids and revision keys alone, without loading vectors. Loading every vector at once ran a user with 99,053 memories out of a 4 GB Node heap. Time still grows with the number of memories, since every vector is scored on every query. An index later has to keep this function's signature.
 
 The text we embed is the markdown view from [files](files.md): id, kind, aliases, facts. Aliases are in the text so a vector has a chance on `takeout` too. That does not make the embedding channel responsible for the alias hit. Lexical already has it.
 

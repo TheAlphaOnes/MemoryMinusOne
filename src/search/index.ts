@@ -48,6 +48,8 @@ function filterUnreliable<T extends { reliable: boolean }>(hits: T[], includeUnr
 
 /** How many files are embedded and stored together on a search that finds stale vectors. */
 const embedChunk = 256;
+/** How many stored vectors are read and scored at a time. */
+const scanPage = 2000;
 
 export type SearchOptions = {
   /**
@@ -81,11 +83,13 @@ export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel, 
       const model = options?.model ?? boundEmbedding;
       if (!model) throw new MemoryError("embedding_required");
       const files = filterUnreliable(await candidates(port, userId), options?.includeUnreliable ?? true);
-      const stored = await port.listEmbeddings(userId, embeddingModelId(model));
-      const byId = new Map(stored.map((row) => [row.fileId, row]));
+      const modelId = embeddingModelId(model);
+      // Freshness is decided from revision keys alone. Loading every vector
+      // here ran a 99,053-memory user out of a 4 GB heap.
+      const stored = new Map((await port.listEmbeddingKeys(userId, modelId)).map((row) => [row.fileId, row.revisionKey]));
       // A stored vector only describes the revision it was built from, so a
       // file that has been committed since has to be embedded again.
-      const missing = files.filter((file) => byId.get(file.fileId)?.revisionKey !== file.key);
+      const missing = files.filter((file) => stored.get(file.fileId) !== file.key);
       // Embedded and stored a chunk at a time: when a large backlog fails
       // part way, the chunks already stored are not embedded again.
       for (let start = 0; start < missing.length; start += embedChunk) {
@@ -107,23 +111,32 @@ export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel, 
           return vector ? [{ fileId: file.fileId, modelId: embeddingModelId(model), revisionKey: file.key, vector }] : [];
         });
         await port.upsertEmbeddings(userId, rows);
-        for (const row of rows) byId.set(row.fileId, row);
+        for (const row of rows) stored.set(row.fileId, row.revisionKey);
       }
       const queryVector = (await embedQuery(model, query.slice(0, maxChars))).vector;
+      const current = new Map(files.map((file) => [file.fileId, file]));
       const hits: SearchHit[] = [];
-      for (const file of files) {
-        const vector = byId.get(file.fileId)?.vector;
-        if (!vector) continue;
-        const score = cosine(queryVector, vector);
-        if (score <= 0) continue;
-        hits.push({
-          fileId: file.fileId,
-          section: file.section,
-          kind: file.kind,
-          reliable: file.reliable,
-          score,
-          embedding: score,
-        });
+      // Vectors are read a page at a time and dropped once scored, so memory
+      // stays at one page however large the user's memory grows.
+      for (let after: string | null = null; ; ) {
+        const page = await port.scanEmbeddings(userId, modelId, after, scanPage);
+        for (const row of page) {
+          const file = current.get(row.fileId);
+          // A vector for a removed file, or for an older revision, is skipped.
+          if (!file || row.revisionKey !== file.key) continue;
+          const score = cosine(queryVector, row.vector);
+          if (score <= 0) continue;
+          hits.push({
+            fileId: file.fileId,
+            section: file.section,
+            kind: file.kind,
+            reliable: file.reliable,
+            score,
+            embedding: score,
+          });
+        }
+        if (page.length < scanPage) break;
+        after = page[page.length - 1]!.fileId;
       }
       hits.sort((a, b) => {
         if (a.reliable !== b.reliable && a.score === b.score) return a.reliable ? -1 : 1;
