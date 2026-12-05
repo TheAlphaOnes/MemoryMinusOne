@@ -26,7 +26,7 @@ History rows are inserted. They are not updated to hide a mistake. A correction 
 
 ## Models
 
-A model call uses the AI SDK model object the caller passed on that call, or the default they passed to `createMemory`. There is no key, no base URL, and no provider package in this repository.
+A model call uses the AI SDK model object the caller passed on that call, or the default they passed to `createMemory`. There is no key, no base URL, and no provider package in this repository. One exception: `systemOneDecisionPlugin` calls a decision model (laya, by default) on a local Ollama server over its `/v1/systemone` endpoint, with a default base URL the caller can override. A decision model has no decoder, so the AI SDK cannot call it.
 
 A function that does not need a model does not take one. `files.read`, `history.log`, `search.lexical`, `context.assemble`, and `todos.list` do not accept a model argument.
 
