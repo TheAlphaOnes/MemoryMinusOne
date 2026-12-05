@@ -1,0 +1,332 @@
+diff --git a/src/judges/openai.ts b/src/judges/openai.ts
+index 0d6a0e0..ee013f7 100644
+--- a/src/judges/openai.ts
++++ b/src/judges/openai.ts
+@@ -1,5 +1,6 @@
+ import { createOpenAI } from "@ai-sdk/openai"
+ import { generateText } from "ai"
++import { openaiClient, openaiChat } from "../utils/openai-compat"
+ import type { Judge, JudgeConfig, JudgeInput, JudgeResult } from "../types/judge"
+ import type { ProviderPrompts } from "../types/prompts"
+ import { buildJudgePrompt, parseJudgeResponse, getJudgePrompt } from "./base"
+@@ -12,9 +13,7 @@ export class OpenAIJudge implements Judge {
+   private client: ReturnType<typeof createOpenAI> | null = null
+ 
+   async initialize(config: JudgeConfig): Promise<void> {
+-    this.client = createOpenAI({
+-      apiKey: config.apiKey,
+-    })
++    this.client = openaiClient(config.apiKey)
+     const modelAlias = config.model || DEFAULT_JUDGE_MODELS.openai
+     this.modelConfig = getModelConfig(modelAlias)
+     logger.info(
+@@ -28,7 +27,7 @@ export class OpenAIJudge implements Judge {
+     const prompt = buildJudgePrompt(input)
+ 
+     const params: Record<string, unknown> = {
+-      model: this.client(this.modelConfig.id),
++      model: openaiChat(this.client, this.modelConfig.id),
+       prompt,
+     }
+ 
+@@ -49,7 +48,7 @@ export class OpenAIJudge implements Judge {
+ 
+   getModel() {
+     if (!this.client || !this.modelConfig) throw new Error("Judge not initialized")
+-    return this.client(this.modelConfig.id)
++    return openaiChat(this.client, this.modelConfig.id)
+   }
+ }
+ 
+diff --git a/src/orchestrator/phases/answer.ts b/src/orchestrator/phases/answer.ts
+index d76acb1..17ac339 100644
+--- a/src/orchestrator/phases/answer.ts
++++ b/src/orchestrator/phases/answer.ts
+@@ -3,6 +3,7 @@ import { createOpenAI } from "@ai-sdk/openai"
+ import { createAnthropic } from "@ai-sdk/anthropic"
+ import { createGoogleGenerativeAI } from "@ai-sdk/google"
+ import { generateText } from "ai"
++import { openaiClient, openaiChat } from "../../utils/openai-compat"
+ import type { Benchmark } from "../../types/benchmark"
+ import type { UnifiedQuestion } from "../../types/unified"
+ import type { RunCheckpoint } from "../../types/checkpoint"
+@@ -31,7 +32,7 @@ function getAnsweringModel(modelAlias: string): {
+   switch (modelConfig.provider) {
+     case "openai":
+       return {
+-        client: createOpenAI({ apiKey: config.openaiApiKey }),
++        client: openaiClient(config.openaiApiKey),
+         modelConfig,
+       }
+     case "anthropic":
+@@ -154,7 +155,7 @@ export async function runAnswerPhase(
+         const contextTokens = Math.max(0, promptTokens - basePromptTokens)
+ 
+         const params: Record<string, unknown> = {
+-          model: client(modelConfig.id),
++          model: modelConfig.provider === "openai" ? openaiChat(client as ReturnType<typeof openaiClient>, modelConfig.id) : client(modelConfig.id),
+           prompt,
+           maxTokens: modelConfig.defaultMaxTokens,
+         }
+diff --git a/src/prompts/extraction.ts b/src/prompts/extraction.ts
+index daca2b9..d375807 100644
+--- a/src/prompts/extraction.ts
++++ b/src/prompts/extraction.ts
+@@ -1,3 +1,4 @@
++import { openaiChat } from "../utils/openai-compat"
+ import { createOpenAI } from "@ai-sdk/openai"
+ import { generateText } from "ai"
+ import type { UnifiedSession } from "../types/unified"
+@@ -75,7 +76,7 @@ export async function extractMemories(
+   const prompt = buildExtractionPrompt(session)
+ 
+   const params: Record<string, unknown> = {
+-    model: openai(EXTRACTION_MODEL),
++    model: openaiChat(openai, process.env.EXTRACTION_MODEL || EXTRACTION_MODEL),
+     prompt,
+     maxTokens: 2000,
+     temperature: 0,
+diff --git a/src/providers/filesystem/index.ts b/src/providers/filesystem/index.ts
+index 0c51f7a..7b92396 100644
+--- a/src/providers/filesystem/index.ts
++++ b/src/providers/filesystem/index.ts
+@@ -1,3 +1,4 @@
++import { openaiClient } from "../../utils/openai-compat"
+ import { mkdir, readdir, readFile, writeFile, rm } from "node:fs/promises"
+ import { join } from "node:path"
+ import { createOpenAI } from "@ai-sdk/openai"
+@@ -89,7 +90,7 @@ export class FilesystemProvider implements Provider {
+     if (!config.apiKey || config.apiKey === "none") {
+       throw new Error("Filesystem provider requires OPENAI_API_KEY for memory extraction")
+     }
+-    this.openai = createOpenAI({ apiKey: config.apiKey })
++    this.openai = openaiClient(config.apiKey)
+     await mkdir(BASE_DIR, { recursive: true })
+     logger.info("Initialized Filesystem memory provider (MEMORY.md-style with LLM extraction)")
+   }
+diff --git a/src/providers/index.ts b/src/providers/index.ts
+index 5f71566..361b707 100644
+--- a/src/providers/index.ts
++++ b/src/providers/index.ts
+@@ -5,6 +5,7 @@ import { Mem0Provider } from "./mem0"
+ import { ZepProvider } from "./zep"
+ import { FilesystemProvider } from "./filesystem"
+ import { RAGProvider } from "./rag"
++import { MemoryMinusOneProvider } from "./memoryminusone"
+ 
+ const providers: Record<ProviderName, new () => Provider> = {
+   supermemory: SupermemoryProvider,
+@@ -12,6 +13,7 @@ const providers: Record<ProviderName, new () => Provider> = {
+   zep: ZepProvider,
+   filesystem: FilesystemProvider,
+   rag: RAGProvider,
++  memoryminusone: MemoryMinusOneProvider,
+ }
+ 
+ export function createProvider(name: ProviderName): Provider {
+diff --git a/src/providers/memoryminusone/index.ts b/src/providers/memoryminusone/index.ts
+new file mode 100644
+index 0000000..b0b52f8
+--- /dev/null
++++ b/src/providers/memoryminusone/index.ts
+@@ -0,0 +1,76 @@
++import type {
++  Provider,
++  ProviderConfig,
++  IngestOptions,
++  IngestResult,
++  SearchOptions,
++  IndexingProgressCallback,
++} from "../../types/provider"
++import type { ProviderPrompts } from "../../types/prompts"
++import type { UnifiedSession } from "../../types/unified"
++
++/**
++ * Memory Minus One (github.com/TheAlphaOnes/MemoryMinusOne).
++ *
++ * The provider is the library's own benchmark adapter, bench/memorybench/provider.ts
++ * in that repository, loaded from MMO_PROVIDER_MODULE. Loading it from the
++ * library's checkout keeps its dependencies (AI SDK 7, Drizzle, Postgres) its
++ * own, apart from this project's AI SDK 5.
++ *
++ * Environment:
++ *   MMO_PROVIDER_MODULE  absolute path to bench/memorybench/provider.ts
++ *   MMO_DATABASE_URL     Postgres (PGlite in a temp folder when unset)
++ *   MMO_EMBED=sarvam     embeddings from Sarvam (with SARVAM_API_KEY)
++ *   MMO_CHANNEL          lexical | embedding | combined | combined:<lexical weight>
++ *   MMO_DATED=1          store each turn with its session date
++ */
++type Delegate = Provider & { close?: () => Promise<void> }
++
++type Hit = { id: string; content?: string; score?: number }
++
++function formatContext(context: unknown[]): string {
++  return (context as Hit[]).map((hit) => `- ${hit.content ?? hit.id}`).join("\n")
++}
++
++export class MemoryMinusOneProvider implements Provider {
++  name = "memoryminusone"
++  prompts: ProviderPrompts = { formatContext }
++  concurrency = { default: 4 }
++  private delegate: Delegate | null = null
++
++  async initialize(_config: ProviderConfig): Promise<void> {
++    const path = process.env.MMO_PROVIDER_MODULE
++    if (!path) throw new Error("MMO_PROVIDER_MODULE must point at bench/memorybench/provider.ts in a Memory Minus One checkout")
++    const module = (await import(path)) as { MmoProvider: new () => Delegate & { initialize(config: Record<string, unknown>): Promise<void> } }
++    const channel = process.env.MMO_CHANNEL ?? "combined:0.35"
++    const [base, weight] = channel.split(":")
++    const provider = new module.MmoProvider()
++    await provider.initialize({
++      channel: base,
++      weights: weight === undefined ? undefined : { lexical: Number(weight), embedding: 1 - Number(weight) },
++      dated: process.env.MMO_DATED === "1",
++    })
++    this.delegate = provider
++  }
++
++  private get provider(): Delegate {
++    if (!this.delegate) throw new Error("memoryminusone provider not initialized")
++    return this.delegate
++  }
++
++  ingest(sessions: UnifiedSession[], options: IngestOptions): Promise<IngestResult> {
++    return this.provider.ingest(sessions, options)
++  }
++
++  awaitIndexing(result: IngestResult, containerTag: string, onProgress?: IndexingProgressCallback): Promise<void> {
++    return this.provider.awaitIndexing(result, containerTag, onProgress)
++  }
++
++  search(query: string, options: SearchOptions): Promise<unknown[]> {
++    return this.provider.search(query, options)
++  }
++
++  clear(containerTag: string): Promise<void> {
++    return this.provider.clear(containerTag)
++  }
++}
+diff --git a/src/providers/rag/index.ts b/src/providers/rag/index.ts
+index c90b723..8528f81 100644
+--- a/src/providers/rag/index.ts
++++ b/src/providers/rag/index.ts
+@@ -1,3 +1,4 @@
++import { openaiClient } from "../../utils/openai-compat"
+ import { embedMany, embed } from "ai"
+ import { createOpenAI } from "@ai-sdk/openai"
+ import type {
+@@ -22,7 +23,7 @@ const CHUNK_OVERLAP = 320
+ /** Maximum chunks to embed in a single API call */
+ const EMBEDDING_BATCH_SIZE = 100
+ /** Embedding model to use */
+-const EMBEDDING_MODEL = "text-embedding-3-small"
++const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || "text-embedding-3-small"
+ 
+ // ─── Chunking ────────────────────────────────────────────────────────────────
+ 
+@@ -102,7 +103,7 @@ export class RAGProvider implements Provider {
+     if (!this.apiKey) {
+       throw new Error("RAG provider requires OPENAI_API_KEY for memory extraction and embeddings")
+     }
+-    this.openai = createOpenAI({ apiKey: this.apiKey })
++    this.openai = openaiClient(this.apiKey)
+     logger.info("Initialized RAG memory provider (OpenClaw/QMD-style with LLM extraction + hybrid search)")
+   }
+ 
+diff --git a/src/types/provider.ts b/src/types/provider.ts
+index cdc0228..400cf47 100644
+--- a/src/types/provider.ts
++++ b/src/types/provider.ts
+@@ -47,4 +47,4 @@ export interface Provider {
+   clear(containerTag: string): Promise<void>
+ }
+ 
+-export type ProviderName = "supermemory" | "mem0" | "zep" | "filesystem" | "rag"
++export type ProviderName = "supermemory" | "mem0" | "zep" | "filesystem" | "rag" | "memoryminusone"
+diff --git a/src/utils/config.ts b/src/utils/config.ts
+index 8ac1268..19d7b11 100644
+--- a/src/utils/config.ts
++++ b/src/utils/config.ts
+@@ -30,6 +30,8 @@ export function getProviderConfig(provider: string): { apiKey: string; baseUrl?:
+       return { apiKey: config.openaiApiKey } // Filesystem uses OpenAI for memory extraction
+     case "rag":
+       return { apiKey: config.openaiApiKey } // RAG provider uses OpenAI for embeddings
++    case "memoryminusone":
++      return { apiKey: "" } // Configured by MMO_* environment variables, see providers/memoryminusone
+     default:
+       throw new Error(`Unknown provider: ${provider}`)
+   }
+diff --git a/src/utils/models.ts b/src/utils/models.ts
+index b29ac80..4fa0c63 100644
+--- a/src/utils/models.ts
++++ b/src/utils/models.ts
+@@ -9,6 +9,25 @@ export interface ModelConfig {
+ }
+ 
+ export const MODEL_CONFIGS: Record<string, ModelConfig> = {
++  // Sarvam Token Factory, through OPENAI_BASE_URL=https://api.sarvam.ai/v2 (see utils/openai-compat.ts)
++  "sarvam-105b": {
++    id: "sarvam-105b",
++    provider: "openai",
++    displayName: "Sarvam 105B",
++    supportsTemperature: true,
++    defaultTemperature: 0,
++    maxTokensParam: "maxTokens",
++    defaultMaxTokens: 1000,
++  },
++  "deepseekv4.1-flash-1017": {
++    id: "deepseekv4.1-flash-1017",
++    provider: "openai",
++    displayName: "DeepSeek v4.1 Flash (Sarvam)",
++    supportsTemperature: true,
++    defaultTemperature: 0,
++    maxTokensParam: "maxTokens",
++    defaultMaxTokens: 1000,
++  },
+   // OpenAI - Standard models (support temperature)
+   "gpt-4o": {
+     id: "gpt-4o",
+diff --git a/src/utils/openai-compat.ts b/src/utils/openai-compat.ts
+new file mode 100644
+index 0000000..5054826
+--- /dev/null
++++ b/src/utils/openai-compat.ts
+@@ -0,0 +1,38 @@
++import { createOpenAI } from "@ai-sdk/openai"
++import type { LanguageModel } from "ai"
++
++/**
++ * An OpenAI client that can point at any OpenAI-compatible API.
++ *
++ * Set OPENAI_BASE_URL to use another endpoint (for example Sarvam's Token
++ * Factory, https://api.sarvam.ai/v2). Such endpoints speak Chat Completions,
++ * not the Responses API the default client uses, so models are taken with
++ * .chat(). OPENAI_REASONING_EFFORT, when set, is added to every chat request
++ * (Sarvam turns reasoning off with "none"). Without OPENAI_BASE_URL nothing
++ * changes from the stock behaviour.
++ */
++export function openaiClient(apiKey: string) {
++  const baseURL = process.env.OPENAI_BASE_URL
++  const effort = process.env.OPENAI_REASONING_EFFORT
++  return createOpenAI({
++    apiKey,
++    ...(baseURL ? { baseURL } : {}),
++    fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
++      let body = init?.body
++      if (effort && typeof body === "string" && String(input).endsWith("/chat/completions")) {
++        body = JSON.stringify({ ...JSON.parse(body), reasoning_effort: effort })
++      }
++      for (let attempt = 0; ; attempt += 1) {
++        const response = await fetch(input, { ...init, body })
++        if ((response.status !== 429 && response.status < 500) || attempt >= 10) return response
++        const after = Number(response.headers.get("retry-after"))
++        await new Promise((r) => setTimeout(r, after > 0 ? after * 1000 : Math.min(30_000, 1000 * 2 ** attempt)))
++      }
++    }) as typeof fetch,
++  })
++}
++
++/** A chat model from that client: Chat Completions when a base URL is set, the stock model otherwise. */
++export function openaiChat(client: ReturnType<typeof createOpenAI>, id: string): LanguageModel {
++  return process.env.OPENAI_BASE_URL ? client.chat(id) : client(id)
++}
