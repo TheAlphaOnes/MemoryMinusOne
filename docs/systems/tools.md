@@ -18,6 +18,9 @@ Closed over the user id from `memory.for`. None of them takes a user id argument
 | `diff` | [versioning](versioning.md) `diff` | Commit id | Before and after for each touched file |
 | `todo_list` | [todos](todos.md) `list` | None | Id, owner, title, status. No bodies. |
 | `todo_read` | [todos](todos.md) `read` | Todo id | Body and timestamps |
+| `sessions` | [sessions](sessions.md) `list`, `read`, `transcript` | Optional id, optional `detail` (`gist` or `full`), optional `offset` and `limit` | No id: past chats, newest first, with start time and anchors. An id: the recap (`gist`, the default) or the messages a page at a time (`full`, 50 by default, at most 200) |
+
+`sessions` lets the agent answer from the gist and go to the full chat only when the gist lacks the detail, such as exact wording or what was said on one day.
 
 `grep` is lexical on purpose. The probe image is a keyword search. `search.embedding` and `search.combined` stay application calls. The application can wrap them in its own tools and add those to the model's tool set. `user.tools()` does not include them, so a deployment with no embedding model still has an honest tool list.
 
@@ -66,7 +69,7 @@ The model reaches an old fact with `log` and then `show`. That is the "only if i
 
 ## Invariants
 
-- `user.tools()` returns the same eight names every time.
+- `user.tools()` returns the same nine names every time.
 - Every execute uses the user id the handle was built with.
 - No execute takes a model argument.
 - No execute writes.

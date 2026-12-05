@@ -1,6 +1,6 @@
 # Sessions
 
-A session is one conversation between the application and its agent. The library does not own the messages. It owns the compacted summary of that conversation.
+A session is one conversation between the application and its agent. The library keeps two things from it: the compacted summary, and the messages the application handed to `compact`. The live conversation stays with the application. What the library keeps is what was compacted.
 
 That summary is a file in the virtual filesystem, under `sessions/`, with kind `session` and `reliable: false`. It is a special type on purpose. A chat summary is not a fact, and a later memory write must not treat it as one. Search can still find it, and every hit from it carries the section `sessions/` and `reliable: false`. See [search](search.md) and [files](files.md).
 
@@ -45,6 +45,20 @@ One row in `mmo_session_recap` per user and session. The first compact inserts i
 | `openLoops` | Things the conversation left unfinished |
 | `identifiers` | Exact strings worth keeping verbatim: ids, dates, names, amounts |
 | `completed` | Work the conversation finished |
+| `transcript` | The messages handed to compactions of this session, merged by id |
+
+## Transcript
+
+Each `compact` adds the messages it was handed to the session's transcript. A message whose id is already stored is skipped, so compacting the whole chat again, or an overlapping tail, does not repeat anything. A message without an id cannot be recognized later and is always added, so give messages ids when the same chat is compacted more than once.
+
+```ts
+await user.sessions.list()                                // past chats, newest first: sessionId, openedAt, writtenAt, anchors
+await user.sessions.transcript(sessionId, { offset, limit }) // { total, offset, messages }; 50 by default, at most 200
+```
+
+The transcript is the "whole thing" behind the recap's gist. An agent answers from the recap and pages into the transcript only when it needs exact wording or detail the recap dropped. It is read only by `transcript` and the `sessions` tool. `list`, `read`, search, and the context packet select around it, so a long history costs nothing on a normal turn. It is not searched. The recap is the searchable part.
+
+It is stored as given. It is not a fact, it is not a commit, and nothing in it reaches a durable file except through `decide` and `apply`.
 
 Those four parts are the recap in the context image, which was about 8,750 tokens in that one snapshot and covered a day. We do not enforce 8,750. We ask the model for the four parts and store what it returns after parsing. If parsing fails, nothing is written and the previous recap stays, with `invalid_recap`.
 

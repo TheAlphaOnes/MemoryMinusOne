@@ -38,7 +38,7 @@ Columns are settled in the phase that first writes the table. The responsibiliti
 | `mmo_commit` | User, parent, actor, message, time | [versioning](versioning.md) | No |
 | `mmo_file_revision` | File as of one commit: id, path, kind, aliases, facts, links | [versioning](versioning.md) | No |
 | `mmo_head` | User + file id → current revision | [versioning](versioning.md) | Yes. This pointer is the current tree. |
-| `mmo_session_recap` | Session, user, opened-at, message range, four recap parts, written-at. This is the `sessions/` file. It is not a revision. | [sessions](sessions.md) | `open` inserts the empty row. A later compact replaces the recap fields. |
+| `mmo_session_recap` | Session, user, opened-at, message range, four recap parts, transcript, written-at. `ensureMemoryTables` adds the `transcript` column to a table created before it existed. This is the `sessions/` file. It is not a revision. | [sessions](sessions.md) | `open` inserts the empty row. A later compact replaces the recap fields. |
 | `mmo_todo` | User, title, body, owner, status, times | [todos](todos.md) | Yes, status and body |
 | `mmo_profile` | Three one-pager sections, `generatedAt` | [profile](profile.md) | Yes. It is a cache. |
 | `mmo_embedding` | User, file id, model id, vector | [search](search.md) | Yes, when `HEAD` for that file changes |

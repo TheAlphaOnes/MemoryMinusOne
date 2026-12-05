@@ -114,7 +114,7 @@ describe("lexical search", () => {
 });
 
 describe("tools", () => {
-  it("exposes eight read-only tools", async () => {
+  it("exposes nine read-only tools", async () => {
     const { user } = await setup();
     await user.decisions.apply({
       action: "store",
@@ -126,7 +126,7 @@ describe("tools", () => {
     });
     const before = (await user.history.log()).length;
     const tools = user.tools();
-    expect(Object.keys(tools).sort()).toEqual(["diff", "grep", "list", "log", "read", "show", "todo_list", "todo_read"]);
+    expect(Object.keys(tools).sort()).toEqual(["diff", "grep", "list", "log", "read", "sessions", "show", "todo_list", "todo_read"]);
     const grep = await tools.grep?.execute?.({ query: "pasta" }, toolCall);
     expect(Array.isArray(grep) && grep[0]?.fileId).toBe("dining");
     expect((await user.history.log()).length).toBe(before);
