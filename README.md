@@ -30,11 +30,11 @@ const hits = await user.search.lexical("takeout");
 
 ## Install
 
-The package is not on npm yet. Install it from the repository:
-
 ```bash
-pnpm add github:TheAlphaOnes/MemoryMinusOne drizzle-orm ai
+pnpm add memory-minus-one drizzle-orm ai
 ```
+
+`drizzle-orm` and `ai` are peer dependencies: you pass the library your own Drizzle database and AI SDK models, so it uses the copies your application already has.
 
 It is tested on Node 24 with Postgres 17, and with PGlite (in-process Postgres), which is handy for tests and prototypes.
 
