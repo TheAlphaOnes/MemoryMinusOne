@@ -85,14 +85,12 @@ export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel) 
             }),
           ),
         );
-        for (let index = 0; index < missing.length; index += 1) {
-          const file = missing[index];
+        const rows = missing.flatMap((file, index) => {
           const vector = embedded.vectors[index];
-          if (!file || !vector) continue;
-          const row = { fileId: file.fileId, modelId: embeddingModelId(model), revisionKey: file.key, vector };
-          await port.upsertEmbedding(userId, row);
-          byId.set(file.fileId, row);
-        }
+          return vector ? [{ fileId: file.fileId, modelId: embeddingModelId(model), revisionKey: file.key, vector }] : [];
+        });
+        await port.upsertEmbeddings(userId, rows);
+        for (const row of rows) byId.set(row.fileId, row);
       }
       const queryVector = (await embedQuery(model, query)).vector;
       const hits: SearchHit[] = [];
