@@ -22,8 +22,25 @@ import { chat, costReport, limiter } from "./sarvam.ts";
  * Results append to bench/qa/<name>.jsonl and a rerun skips what is there.
  */
 
+let skipped = 0;
+/** One question that cannot be answered, even after every retry, is logged and left for the next resume, not allowed to end the run. */
+async function safely(id: string, task: () => Promise<void>): Promise<void> {
+  try {
+    await task();
+  } catch (error) {
+    skipped += 1;
+    console.error(`skipped ${id}: ${(error as Error).message}`);
+  }
+}
+
+const onlyCategory = (() => {
+  const index = process.argv.indexOf("--category");
+  return index >= 0 ? process.argv[index + 1] : undefined;
+})();
 const READER = process.env.MMO_READER ?? "sarvam-105b";
 const JUDGE = process.env.MMO_JUDGE ?? "deepseekv4.1-flash-1017";
+/** How hard the reader thinks before answering. The judge always answers directly. */
+const READER_REASONING = (process.env.MMO_READER_REASONING ?? "none") as "none" | "low" | "medium" | "high";
 
 const flag = (name: string) => process.argv.includes(`--${name}`);
 function option(name: string): string | undefined {
@@ -139,7 +156,7 @@ async function answerWithin(build: (keep: number) => string, finish: (history: s
   // A history that overflows the reader's window is cut from the oldest end and retried.
   for (const keep of [1, 0.85, 0.7, 0.55, 0.4]) {
     try {
-      return { text: await chat(READER, finish(build(keep)), { maxTokens: 800 }), kept: keep };
+      return { text: await chat(READER, finish(build(keep)), { maxTokens: 800, reasoning: READER_REASONING }), kept: keep };
     } catch (error) {
       const message = String((error as Error).message);
       if (!/400|context|too long|maximum|length/i.test(message)) throw error;
@@ -156,14 +173,14 @@ async function longmemeval(context: string, from: string | undefined, topK: numb
   let finished = 0;
   await Promise.all(
     questions.map((question) =>
-      run(async () => {
+      run(() => safely(question.question_id, async () => {
         if (done.has(question.question_id)) return;
         const finish = (history: string) => lmeAnswerPrompt(history, question.question_date, question.question);
         let hypothesis: string;
         if (context === "retrieval") {
           const ranking = rankings.get(question.question_id) as number[] | undefined;
           if (!ranking) throw new Error(`no ranking for ${question.question_id} in ${from}`);
-          hypothesis = await chat(READER, finish(lmeRetrievedHistory(question, ranking, topK)), { maxTokens: 800 });
+          hypothesis = await chat(READER, finish(lmeRetrievedHistory(question, ranking, topK)), { maxTokens: 800, reasoning: READER_REASONING });
         } else {
           hypothesis = (await answerWithin((keep) => lmeFullHistory(question, context === "oracle", keep), finish)).text;
         }
@@ -173,7 +190,7 @@ async function longmemeval(context: string, from: string | undefined, topK: numb
         done.set(row.id, row);
         finished += 1;
         if (finished % 25 === 0) console.log(`${done.size}/${questions.length} answered, ₹${costReport().inr.toFixed(2)} so far`);
-      }),
+      })),
     ),
   );
   const rows = questions.map((question) => done.get(question.question_id)).filter((row): row is Row => !!row);
@@ -211,21 +228,24 @@ async function locomo(context: string, from: string | undefined, topK: number, o
   const run = limiter(concurrency);
   // The questions Mem0 and others report: categories 1-4. Adversarial (5) has no gold answer.
   const items = conversations.flatMap((conversation) =>
-    conversation.questions.filter((question) => question.category !== 5 && (!from || rankings.has(question.questionId))).map((question) => ({ conversation, question })),
+    conversation.questions
+      .filter((question) => question.category !== 5 && (!from || rankings.has(question.questionId)))
+      .filter((question) => !onlyCategory || LOCOMO_CATEGORIES[question.category] === onlyCategory)
+      .map((question) => ({ conversation, question })),
   ).slice(0, limit);
   await Promise.all(
     items.map(({ conversation, question }) =>
-      run(async () => {
+      run(() => safely(question.questionId, async () => {
         if (done.has(question.questionId)) return;
         const ids = context === "retrieval" ? ((rankings.get(question.questionId) as string[]) ?? []).slice(0, topK) : null;
-        const hypothesis = await chat(READER, locomoAnswerPrompt(locomoContext(conversation, ids), question.question), { maxTokens: 200 });
+        const hypothesis = await chat(READER, locomoAnswerPrompt(locomoContext(conversation, ids), question.question), { maxTokens: 200, reasoning: READER_REASONING });
         const verdict = await chat(JUDGE, locomoJudgePrompt(question.question, String(question.answer), hypothesis), { maxTokens: 120 });
         const label = /"label"\s*:\s*"?CORRECT/i.test(verdict) || (/\bCORRECT\b/.test(verdict) && !/\bWRONG\b/.test(verdict));
         const row: Row = { id: question.questionId, type: LOCOMO_CATEGORIES[question.category] ?? String(question.category), hypothesis, label };
         appendFileSync(out, `${JSON.stringify(row)}\n`);
         done.set(row.id, row);
         if (done.size % 50 === 0) console.log(`${done.size}/${items.length} answered, ₹${costReport().inr.toFixed(2)} so far`);
-      }),
+      })),
     ),
   );
   const rows = items.map(({ question }) => done.get(question.questionId)).filter((row): row is Row => !!row);
@@ -234,6 +254,7 @@ async function locomo(context: string, from: string | undefined, topK: number, o
 
 function report(title: string, rows: Row[], group: (row: Row) => string) {
   const accuracy = (list: Row[]) => (list.length === 0 ? 0 : list.filter((row) => row.label).length / list.length);
+  if (skipped > 0) console.log(`\n${skipped} questions skipped after retries; rerun the same command to answer them.`);
   console.log(`\n${title}: ${rows.length} questions, accuracy ${(100 * accuracy(rows)).toFixed(1)}%`);
   const groups = new Map<string, Row[]>();
   for (const row of rows) groups.set(group(row), [...(groups.get(group(row)) ?? []), row]);
@@ -261,7 +282,7 @@ async function main() {
   mkdirSync(join(process.cwd(), "bench", "qa"), { recursive: true });
   const out = join(process.cwd(), "bench", "qa", `${name}.jsonl`);
   if (flag("clean")) writeFileSync(out, "");
-  console.log(`reader ${READER}, judge ${JUDGE}, writing ${out}`);
+  console.log(`reader ${READER} (reasoning ${READER_REASONING}), judge ${JUDGE}, writing ${out}`);
   if (dataset === "locomo") await locomo(context, from, topK, out, limit, concurrency);
   else await longmemeval(context, from, topK, out, limit, concurrency);
 }
