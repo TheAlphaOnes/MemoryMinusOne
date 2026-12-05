@@ -1,21 +1,29 @@
-import { MemoryError } from "../errors.js";
+import { z } from "zod";
+import { MemoryError, type MemoryCode } from "../errors.js";
 import type { LanguageModel } from "../model.js";
 import { askJson } from "../model.js";
 import type { FileRevision, MemoryPort } from "../port/index.js";
 import type { createProfile } from "../profile/index.js";
 import type { createVersioning } from "../versioning/index.js";
-import { kindForSector, normalizeSector, renderMarkdown, type DurableSector } from "../utilities/index.js";
+import { durableSectors, kindForSector, normalizeSector, renderMarkdown, type DurableSector } from "../utilities/index.js";
 
 export type DreamMode = "light" | "standard" | "deep";
 
-type DreamOp =
-  | { op: "move"; fromId: string; fact: string; toId: string; toSector: string; reason: string }
-  | { op: "shorten"; id: string; facts: string[]; reason: string }
-  | { op: "generalize"; id: string; facts: string[]; reason: string }
-  | { op: "redact"; id: string; facts: string[]; reason: string }
-  | { op: "correct"; id: string; facts: string[]; reason: string }
-  | { op: "drop"; id: string; reason: string }
-  | { op: "rollup"; fromIds: string[]; toId: string; facts: string[]; reason: string };
+const text = z.string().trim().min(1);
+const facts = z.array(text).min(1);
+const rewrite = <Op extends string>(op: Op) => z.object({ op: z.literal(op), id: text, facts, reason: text });
+
+const opSchema = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("move"), fromId: text, fact: text, toId: text, toSector: text, reason: text }),
+  rewrite("shorten"),
+  rewrite("generalize"),
+  rewrite("redact"),
+  rewrite("correct"),
+  z.object({ op: z.literal("drop"), id: text, reason: text }),
+  z.object({ op: z.literal("rollup"), fromIds: z.array(text).min(1), toId: text, facts, reason: text }),
+]);
+
+export type DreamOp = z.infer<typeof opSchema>;
 
 const allowed: Record<DreamMode, DreamOp["op"][]> = {
   light: ["move", "shorten", "redact"],
@@ -23,18 +31,19 @@ const allowed: Record<DreamMode, DreamOp["op"][]> = {
   deep: ["move", "shorten", "redact", "generalize", "correct", "drop", "rollup"],
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object";
-}
-
+/**
+ * The whole answer is parsed before anything is written. One malformed
+ * operation means the model did not follow the contract, so the dream is
+ * refused rather than half-applied on a guess about what it meant.
+ */
 function parseOps(value: unknown): DreamOp[] {
-  if (!Array.isArray(value)) throw new MemoryError("invalid_dream");
-  return value.map((item) => {
-    if (!isRecord(item) || typeof item.op !== "string" || typeof item.reason !== "string") {
-      throw new MemoryError("invalid_dream");
-    }
-    return item as DreamOp;
-  });
+  const parsed = z.array(opSchema).safeParse(value);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const where = issue && issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
+    throw new MemoryError("invalid_dream", `${where}${issue?.message ?? "malformed operations"}`);
+  }
+  return parsed.data;
 }
 
 export function createDream(
@@ -55,9 +64,10 @@ export function createDream(
         input.mode === "light"
           ? heads.filter((file) => !lastDream || file.committedAt > lastDream.createdAt)
           : heads;
-      let raw: unknown;
-      try {
-        raw = await askJson(
+      const sectors = Object.entries(durableSectors)
+        .map(([sector, kind]) => `${sector} (${kind})`)
+        .join(", ");
+      const raw = await askJson(
         input.model,
         [
           `Mode ${input.mode}. Return a JSON array of operations.`,
@@ -65,6 +75,7 @@ export function createDream(
           "Each op needs reason. move needs fromId, fact, toId, toSector.",
           "shorten, generalize, redact, correct need id and facts.",
           "drop needs id. rollup needs fromIds, toId, facts.",
+          `Sectors: ${sectors}.`,
           readable
             .map((file) =>
               renderMarkdown({
@@ -77,19 +88,11 @@ export function createDream(
             )
             .join("\n\n"),
         ].join("\n"),
-        );
-      } catch {
-        throw new MemoryError("invalid_dream");
-      }
-      let ops: DreamOp[];
-      try {
-        ops = parseOps(raw);
-      } catch (error) {
-        if (error instanceof MemoryError && error.code === "invalid_ticket") throw new MemoryError("invalid_dream");
-        throw error;
-      }
+        "invalid_dream",
+      );
+      const ops = parseOps(raw);
       const committed: Array<{ op: DreamOp["op"]; commitId: string }> = [];
-      const rejected: Array<{ op: string; code: string }> = [];
+      const rejected: Array<{ op: DreamOp["op"]; code: MemoryCode }> = [];
       for (const op of ops) {
         if (!allowed[input.mode].includes(op.op)) {
           rejected.push({ op: op.op, code: "invalid_dream" });
@@ -99,7 +102,8 @@ export function createDream(
           const written = await applyOp(userId, op, port, versioning);
           committed.push({ op: op.op, commitId: written.commitId });
         } catch (error) {
-          rejected.push({ op: op.op, code: error instanceof MemoryError ? error.code : "invalid_dream" });
+          if (!(error instanceof MemoryError)) throw error;
+          rejected.push({ op: op.op, code: error.code });
         }
       }
       if (input.refreshProfile) await profile.refresh(userId, { model: input.model });
@@ -108,6 +112,8 @@ export function createDream(
   };
 }
 
+const weekly: DurableSector = "timeline/weekly/";
+
 async function applyOp(
   userId: string,
   op: DreamOp,
@@ -115,14 +121,19 @@ async function applyOp(
   versioning: ReturnType<typeof createVersioning>,
 ) {
   if (op.op === "move") {
+    if (op.fromId === op.toId) throw new MemoryError("invalid_dream", "a move needs two different files");
     const from = await requireFile(port, userId, op.fromId);
-    if (!from.facts.includes(op.fact)) throw new MemoryError("unknown_file");
+    if (!from.facts.includes(op.fact)) throw new MemoryError("invalid_dream", `${op.fromId} does not hold that fact`);
     const sector = normalizeSector(op.toSector);
     const kind = kindForSector(sector);
     if (!kind || kind === "session") throw new MemoryError("unknown_sector");
     const destination = await port.headFile(userId, op.toId);
     const nextDestination: FileRevision | null = destination && !destination.removed ? destination : null;
-    if (nextDestination && nextDestination.kind !== kind) throw new MemoryError("invalid_dream");
+    // An existing destination stays where it is: a move adds a fact, it does
+    // not relocate the file that receives it.
+    if (nextDestination && (nextDestination.kind !== kind || nextDestination.path !== sector)) {
+      throw new MemoryError("invalid_dream", `${op.toId} is not in ${sector}`);
+    }
     return versioning.commit({
       userId,
       actor: "dream",
@@ -151,7 +162,13 @@ async function applyOp(
     });
   }
   if (op.op === "rollup") {
-    if (!Array.isArray(op.facts) || op.facts.length === 0) throw new MemoryError("invalid_dream");
+    // A rollup writes a weekly timeline file. Replacing an earlier weekly
+    // rollup is allowed; overwriting a person or a preference that happens to
+    // share the id is not.
+    const existing = await port.headFile(userId, op.toId);
+    if (existing && !existing.removed && existing.path !== weekly) {
+      throw new MemoryError("invalid_dream", `${op.toId} is not a weekly timeline file`);
+    }
     return versioning.commit({
       userId,
       actor: "dream",
@@ -159,7 +176,7 @@ async function applyOp(
       files: [
         {
           fileId: op.toId,
-          path: "timeline/weekly/",
+          path: weekly,
           kind: "timeline",
           aliases: [],
           facts: op.facts,
@@ -170,7 +187,6 @@ async function applyOp(
     });
   }
   const file = await requireFile(port, userId, op.id);
-  if (!Array.isArray(op.facts) || op.facts.length === 0) throw new MemoryError("invalid_dream");
   return versioning.commit({
     userId,
     actor: "dream",

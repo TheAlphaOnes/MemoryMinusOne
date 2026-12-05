@@ -44,3 +44,27 @@ export function vectorModel(): EmbeddingModel {
     },
   };
 }
+
+/** A text model that records each prompt it was sent, for asserting what a call told the model. */
+export function recordingModel(text: string): { model: LanguageModel; prompts: string[] } {
+  const prompts: string[] = [];
+  const inner = textModel(text) as Exclude<LanguageModel, string>;
+  const model: LanguageModel = {
+    ...inner,
+    async doGenerate(options: Parameters<typeof inner.doGenerate>[0]) {
+      prompts.push(JSON.stringify(options.prompt));
+      return inner.doGenerate(options as never);
+    },
+  } as LanguageModel;
+  return { model, prompts };
+}
+
+/** A text model whose call fails, the way a provider outage does. */
+export function failingModel(): LanguageModel {
+  return {
+    ...(textModel("") as Exclude<LanguageModel, string>),
+    async doGenerate() {
+      throw new Error("provider unreachable");
+    },
+  } as LanguageModel;
+}

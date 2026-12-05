@@ -28,33 +28,28 @@ export function createProfile(port: MemoryPort) {
       if (!options.model) throw new MemoryError("model_required");
       const previous = await port.getProfile(userId);
       const files = (await port.headFiles(userId)).filter((file) => !file.removed);
-      let raw: unknown;
-      try {
-        raw = await askJson(
-          options.model,
-          [
-            "Write a JSON object with string fields life, autonomy, and voice.",
-            "life is circumstances and relevant people or work.",
-            "autonomy is when the assistant should act or ask.",
-            "voice is how to talk to this user.",
-            "Use only the files below. Do not use conversation summaries.",
-            files
-              .map((file) =>
-                renderMarkdown({
-                  id: file.fileId,
-                  kind: file.kind,
-                  aliases: file.aliases,
-                  facts: file.facts,
-                  links: file.links,
-                }),
-              )
-              .join("\n\n"),
-          ].join("\n"),
-        );
-      } catch (error) {
-        if (error instanceof MemoryError) throw new MemoryError("invalid_profile");
-        throw error;
-      }
+      const raw = await askJson(
+        options.model,
+        [
+          "Write a JSON object with string fields life, autonomy, and voice.",
+          "life is circumstances and relevant people or work.",
+          "autonomy is when the assistant should act or ask.",
+          "voice is how to talk to this user.",
+          "Use only the files below. Do not use conversation summaries.",
+          files
+            .map((file) =>
+              renderMarkdown({
+                id: file.fileId,
+                kind: file.kind,
+                aliases: file.aliases,
+                facts: file.facts,
+                links: file.links,
+              }),
+            )
+            .join("\n\n"),
+        ].join("\n"),
+        "invalid_profile",
+      );
       if (!raw || typeof raw !== "object") throw new MemoryError("invalid_profile");
       const record = raw as Record<string, unknown>;
       if (typeof record.life !== "string" || typeof record.autonomy !== "string" || typeof record.voice !== "string") {
