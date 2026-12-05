@@ -29,3 +29,21 @@ export function userFromInput(input: unknown): string | null {
   const text = JSON.stringify(input ?? "");
   return /\[memory user: ([A-Za-z0-9_-]+)\]/.exec(text)?.[1] ?? null;
 }
+
+/** The text the user typed this turn, without the memory-user line. */
+export function questionFromInput(input: unknown): string {
+  const parts: string[] = [];
+  const visit = (value: unknown): void => {
+    if (typeof value === "string") return;
+    if (Array.isArray(value)) return value.forEach(visit);
+    if (value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      if (record.role && record.role !== "user") return;
+      if (record.type === "text" && typeof record.text === "string") return void parts.push(record.text);
+      if (typeof record.content === "string") return void parts.push(record.content);
+      visit(record.content ?? record.parts);
+    }
+  };
+  visit(input);
+  return parts.join("\n").replace(/\[memory user: [^\]]+\]/g, "").trim();
+}

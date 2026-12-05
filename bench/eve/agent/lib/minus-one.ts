@@ -1,7 +1,7 @@
 import { defineMemoryProvider } from "eve/memory";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { benchMemory, userFromInput } from "./store";
+import { benchMemory, questionFromInput, userFromInput } from "./store";
 
 /**
  * Three ways an agent can use Memory Minus One, chosen with MMO_EVE_MODE:
@@ -38,7 +38,10 @@ export function minusOneMemory() {
         const userId = userFromInput(ctx.turn?.input);
         if (!userId) return null;
         const user = await benchMemory().for(userId);
-        const question = JSON.stringify(ctx.turn?.input ?? "").replace(/\[memory user: [^\]]+\]/, "");
+        // The question as typed. Searching the serialized input object instead
+        // filled the query with JSON keys and recalled unrelated memories.
+        const question = questionFromInput(ctx.turn?.input);
+        if (process.env.MMO_DEBUG_PROMPT) console.error(`RECALL QUERY ${question}`);
         const memories = await textOf(user, question, top);
         return {
           messages: [
