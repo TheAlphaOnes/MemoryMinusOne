@@ -106,6 +106,8 @@ systemOneDecisionPlugin({
 
 The key goes only to that endpoint. Nothing else in the library sends it anywhere.
 
+A hosted service rate-limits bursts. A 429 or a 5xx is retried up to `retries` times (default 4), waiting what `Retry-After` says or doubling from `retryDelayMs` (default 500 ms). Any other error status is not retried: the request itself is wrong, and sending it again will not fix it.
+
 Any object with `decide` is a plugin. The core does not special-case the two built-ins past "they implement the type". A third plugin can call a classifier or a different prompting scheme. It still cannot write, and it still receives and returns the same shapes.
 
 `createMemory({ decision })` sets the default plugin. `decide` uses it. There is no default plugin that stores everything. If none was set and none was passed, `decide` throws `plugin_required`. Storing by default would make the judgment step decorative.
