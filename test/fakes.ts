@@ -9,7 +9,7 @@ export function textModel(text: string): LanguageModel {
     async doGenerate() {
       return {
         content: [{ type: "text", text }],
-        finishReason: "stop",
+        finishReason: { unified: "stop", raw: "stop" },
         usage: {
           inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
           outputTokens: { total: 1, text: 1, reasoning: 0 },
@@ -39,6 +39,7 @@ export function vectorModel(): EmbeddingModel {
           }
           return [0, 1];
         }),
+        warnings: [],
       };
     },
   };
