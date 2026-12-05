@@ -84,6 +84,8 @@ export type MmoSearchHit = {
   score: number;
   lexical?: number;
   embedding?: number;
+  /** The memory's text, for a harness that hands hits straight to the answering model. */
+  content: string;
 };
 
 type Memory = ReturnType<typeof createMemory>;
@@ -270,15 +272,18 @@ export class MmoProvider {
           ? await user.search.embedding(query, { limit })
           : await user.search.combined(query, { limit, weights: options.weights ?? this.weights });
 
-    return hits.map((hit) => ({
-      id: hit.fileId,
-      fileId: hit.fileId,
-      section: hit.section,
-      kind: hit.kind,
-      score: hit.score,
-      lexical: hit.lexical,
-      embedding: hit.embedding,
-    }));
+    return Promise.all(
+      hits.map(async (hit) => ({
+        id: hit.fileId,
+        fileId: hit.fileId,
+        section: hit.section,
+        kind: hit.kind,
+        score: hit.score,
+        lexical: hit.lexical,
+        embedding: hit.embedding,
+        content: (await user.files.read(hit.fileId)).facts.join(" "),
+      })),
+    );
   }
 
   async clear(containerTag: string): Promise<void> {
