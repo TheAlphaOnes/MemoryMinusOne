@@ -17,6 +17,7 @@ export function sarvam() {
       let body = init?.body;
       if (typeof body === "string" && String(input).endsWith("/chat/completions")) {
         body = JSON.stringify({ ...JSON.parse(body), reasoning_effort: reasoning });
+        if (process.env.MMO_DEBUG_PROMPT) console.error(`PROMPT ${body}`);
       }
       for (let attempt = 0; ; attempt += 1) {
         const response = await fetch(input, { ...init, body, signal: AbortSignal.timeout(180_000) });
