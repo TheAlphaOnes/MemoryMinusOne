@@ -23,7 +23,6 @@ describe("memory benchmark", () => {
       await user.decisions.apply({
         action: "store",
         sector: fact.sector,
-        type: fact.kind,
         fileId: fact.fileId,
         facts: fact.facts,
         aliases: fact.aliases,

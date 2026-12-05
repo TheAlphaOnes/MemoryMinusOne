@@ -45,7 +45,6 @@ When `sessionId` is set, `decide` loads that session file and passes it to the p
 type DecisionTicket = {
   action: "store" | "drop" | "correct" | "defer"
   sector?: string
-  type?: Kind
   title?: string
   fileId?: string
   facts?: string[]
@@ -62,12 +61,12 @@ type DecisionTicket = {
 
 | Action | Required besides `reason` | What `apply` does |
 | --- | --- | --- |
-| `store` | `sector`, `type`, `fileId` or `title`, at least one fact | One commit. Creates the file. Fails with `file_exists` if `fileId` already exists. |
+| `store` | `sector`, `fileId` or `title`, at least one fact | One commit. Creates the file. Fails with `file_exists` if `fileId` already exists. |
 | `correct` | `supersedes` (an existing file id), at least one fact | One commit. Replaces that file. The previous revision stays in history. |
 | `drop` | nothing else | No commit. The ticket row records the drop. |
 | `defer` | nothing else | No commit. The application may ask again later. We do not keep a queue. |
 
-`sector` is a durable path from [files](files.md). `sessions/` is not one of them. A ticket with sector `sessions/` or type `session` is `invalid_ticket`. Session files are written only by [sessions](sessions.md). Anything else unknown is `unknown_sector`. `type` must be the kind that path allows. A mismatch is `invalid_ticket`, not a guess.
+`sector` is a durable path from [files](files.md). `sessions/` is not one of them. A ticket with sector `sessions/` is `invalid_ticket`. Session files are written only by [sessions](sessions.md). Anything else unknown is `unknown_sector`. A ticket does not name a kind. The sector fixes it (`knowledge/preferences/` is always `preference`), so asking for both would only add a way for them to disagree. A `type` key from an older caller is dropped.
 
 If `fileId` is omitted on `store`, `apply` derives it from `title`: lowercase, spaces to hyphens, strip anything that is not a letter, number, or hyphen. If that id already exists, `apply` fails with `file_exists` rather than overwriting. Overwriting an existing id is `correct`, which has to name it.
 

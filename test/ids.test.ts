@@ -18,7 +18,6 @@ describe("ids", () => {
     const written = await user.decisions.apply({
       action: "store",
       sector: "knowledge/facts/",
-      type: "fact",
       fileId: "sky",
       facts: ["The sky is blue."],
       reason: "fact",
