@@ -415,20 +415,6 @@ export function createPort(db: MemoryDatabase): MemoryPort {
       )[0];
       return row ? revisionFrom(row, isoTime(row.created_at)) : null;
     },
-    async openSession(userId, sessionId, openedAt) {
-      const existing = await this.readSession(userId, sessionId);
-      if (existing) return existing;
-      await db.execute(sql`
-        insert into mmo_session_recap (
-          user_id, session_id, opened_at, anchors, open_loops, identifiers, completed
-        ) values (
-          ${userId}, ${sessionId}, ${openedAt}, ${jsonParam([])}, ${jsonParam([])}, ${jsonParam([])}, ${jsonParam([])}
-        )
-      `);
-      const opened = await this.readSession(userId, sessionId);
-      if (!opened) throw new MemoryError("invalid_recap");
-      return opened;
-    },
     async writeSession(userId, sessionId, recap) {
       const existing = await this.readSession(userId, sessionId);
       const openedAt = existing?.openedAt ?? recap.openedAt ?? now();

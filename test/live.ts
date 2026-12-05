@@ -56,7 +56,6 @@ await user.decisions.apply(ticket);
 const read = await user.files.read("dining");
 const takeout = await user.search.lexical("takeout");
 const miss = await user.search.lexical("Italian noodles I enjoy");
-await user.sessions.open({ sessionId: "live-chat" });
 await user.sessions.compact({
   sessionId: "live-chat",
   messages: [{ role: "user", content: "pasta tonight" }],

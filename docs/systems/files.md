@@ -95,7 +95,7 @@ await user.files.read(id)
 
 `read` of a session id returns the recap with `reliable: false`. That read does not consult `HEAD`.
 
-There is no `files.write`. Creating and replacing a durable file goes through `decisions.apply` or a dream, both of which call versioning. Creating a session file is `sessions.open`.
+There is no `files.write`. Creating and replacing a durable file goes through `decisions.apply` or a dream, both of which call versioning. A session file is created by its first `sessions.compact`.
 
 ## How it connects
 
