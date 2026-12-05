@@ -21,7 +21,7 @@ const hits = await user.search.lexical("takeout");
 
 - **Your database, your data.** Memory is rows in `mmo_`-prefixed tables in your Postgres. `ensureMemoryTables` creates them and never touches anything else. Back it up, query it, and delete it the way you already do.
 - **History you can audit.** Memory is a versioned tree with git's vocabulary (commits, `log`, `show`, `diff`) and without git. A correction is a new commit. The wrong claim stays in history, so you can explain why the agent once believed it.
-- **The agent reads; your code writes.** The eight tools you hand the model can list, read, search, and inspect history. None of them can write. New memory goes through an explicit decision step you control, so a prompt injection cannot quietly rewrite what the agent knows.
+- **The agent reads; your code writes.** The nine tools you hand the model can list, read, search, inspect history, and look back through past chats. None of them can write. New memory goes through an explicit decision step you control, so a prompt injection cannot quietly rewrite what the agent knows.
 - **Model output is checked before it is stored.** Every ticket, dream operation, and recap a model returns is parsed against a schema. A malformed answer is refused with a typed error, and nothing is written.
 - **Search that works without a model.** Keyword search over ids, aliases, sectors, and facts runs on plain SQL. Embedding search is optional and needs no vector index. A combined search merges the two with weights you choose.
 - **Any model, or none.** Pass any AI SDK language or embedding model. Filing memory can use rules with no model at all, an LLM, or laya, a small local decision model served by Ollama.
@@ -93,7 +93,7 @@ const { text } = await generateText({
   model,
   system: `You are Ada's assistant. What you know about Ada:\n${JSON.stringify(packet)}`,
   prompt: "Order my usual for dinner.",
-  tools: user.tools(), // list, read, grep, log, show, diff, todo_list, todo_read
+  tools: user.tools(), // list, read, grep, log, show, diff, todo_list, todo_read, sessions
   stopWhen: stepCountIs(5),
 });
 ```
@@ -218,8 +218,20 @@ if (latest) {
 await user.profile.setIdentity({ name: "Ada", timezone: "Europe/Lisbon", email: null });
 await user.profile.refresh({ model }); // regenerates the one-pager from the files
 await user.todos.add({ title: "Book the dentist", owner: "user", body: "Any weekday morning." });
-await user.sessions.compact({ sessionId: "chat-42", messages: [{ role: "user", content: "pasta tonight" }], model });
+await user.sessions.compact({ sessionId: "chat-42", messages: [{ id: "m1", role: "user", content: "pasta tonight" }], model });
 ```
+
+### Past chats: the gist or the whole thing
+
+`compact` keeps the recap and the messages it was handed. Messages are merged by id, so compacting the same chat again does not repeat them. The agent's `sessions` tool lists past chats by date, reads a chat's recap, or pages through its full messages when the gist is not enough:
+
+```ts
+await user.sessions.list(); // [{ sessionId, openedAt, writtenAt, anchors }], newest first
+await user.sessions.read("chat-42"); // the gist: anchors, open loops, identifiers, completed
+await user.sessions.transcript("chat-42", { offset: 0, limit: 50 }); // the whole chat, a page at a time
+```
+
+Transcripts are read only when asked for. Search, listing, and the context packet never load them.
 
 ## Errors
 

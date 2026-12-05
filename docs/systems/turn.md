@@ -12,7 +12,7 @@ set name, timezone, email                profile.setIdentity
 on a turn
   messages stay here
   context.assemble(session)        ──►   identity, one-pager, todo index, the session directive, session id
-  tools()                          ──►   list, read, grep, log, show, diff, todo_list, todo_read
+  tools()                          ──►   list, read, grep, log, show, diff, todo_list, todo_read, sessions
   the answering model uses the packet and, when it needs more, the tools
 
 when the application decides the chat should be folded
@@ -48,7 +48,7 @@ when the application wants the one-pager caught up
 
 ## What the answering model can see
 
-On the turn: the packet, plus whatever `list`, `read`, `grep`, `log`, `show`, `diff`, `todo_list`, and `todo_read` return.
+On the turn: the packet, plus whatever `list`, `read`, `grep`, `log`, `show`, `diff`, `todo_list`, `todo_read`, and `sessions` return.
 
 `grep` is keyword search. It will miss `Italian noodles I enjoy` on a dining file that only says pasta, and it will miss `pazta`. That is the probe image, not a defect in the tool. The application runs `search.embedding` or `search.combined` if it wants that miss covered, and it can mount its own tool for it. The default set does not.
 

@@ -54,6 +54,7 @@ export const mmoSessionRecap = pgTable(
     openLoops: jsonb("open_loops").$type<string[]>().notNull(),
     identifiers: jsonb("identifiers").$type<string[]>().notNull(),
     completed: jsonb("completed").$type<string[]>().notNull(),
+    transcript: jsonb("transcript").$type<Array<{ id?: string; role: string; content: string }>>().notNull().default([]),
   },
   (table) => [primaryKey({ columns: [table.userId, table.sessionId] })],
 );
