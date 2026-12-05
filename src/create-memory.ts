@@ -85,7 +85,13 @@ export function createMemory(options: {
             startedAt?: string;
           }) =>
             sessions.compact(userId, { ...input, model: input.model ?? language }),
+          /** The recap: the gist of one chat. */
           read: (sessionId: string) => sessions.read(userId, sessionId),
+          /** Past chats, newest first, with when each began and what it hung on. */
+          list: () => sessions.list(userId),
+          /** The chat itself, a page at a time (default 50 messages, at most 200). */
+          transcript: (sessionId: string, options?: { offset?: number; limit?: number }) =>
+            sessions.transcript(userId, sessionId, options),
         },
         profile: {
           get: () => profile.get(userId),
@@ -102,7 +108,7 @@ export function createMemory(options: {
         context: {
           assemble: (input: { sessionId: string }) => context.assemble(userId, input.sessionId),
         },
-        tools: () => createTools({ userId, files, search, versioning, todos }),
+        tools: () => createTools({ userId, files, search, versioning, todos, sessions }),
       };
     },
   };

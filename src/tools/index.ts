@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isMemoryError, type MemoryCode } from "../errors.js";
 import type { createFiles } from "../files/index.js";
 import type { createSearch } from "../search/index.js";
+import type { createSessions } from "../sessions/index.js";
 import type { createTodos } from "../todos/index.js";
 import type { createVersioning } from "../versioning/index.js";
 
@@ -14,6 +15,7 @@ type Files = ReturnType<typeof createFiles>;
 type Search = ReturnType<typeof createSearch>;
 type Versioning = ReturnType<typeof createVersioning>;
 type Todos = ReturnType<typeof createTodos>;
+type Sessions = ReturnType<typeof createSessions>;
 
 /** The read-only tools mounted for one user. None of them can write. */
 export type MemoryTools = {
@@ -25,6 +27,10 @@ export type MemoryTools = {
   diff: ReadTool<{ commit: string }, Result<Versioning["diff"]>>;
   todo_list: ReadTool<Record<string, never>, Result<Todos["list"]>>;
   todo_read: ReadTool<{ id: string }, Result<Todos["read"]>>;
+  sessions: ReadTool<
+    { id?: string; detail?: "gist" | "full"; offset?: number; limit?: number },
+    Result<Sessions["list"]> | Result<Sessions["read"]> | Result<Sessions["transcript"]>
+  >;
 };
 
 function caught(error: unknown): { error: MemoryCode } {
@@ -38,8 +44,9 @@ export function createTools(input: {
   search: ReturnType<typeof createSearch>;
   versioning: ReturnType<typeof createVersioning>;
   todos: ReturnType<typeof createTodos>;
+  sessions: ReturnType<typeof createSessions>;
 }): MemoryTools {
-  const { userId, files, search, versioning, todos } = input;
+  const { userId, files, search, versioning, todos, sessions } = input;
   return {
     list: tool({
       description: "List a directory in this user's memory tree. Read only.",
@@ -125,6 +132,27 @@ export function createTools(input: {
       execute: async ({ id }) => {
         try {
           return await todos.read(userId, id);
+        } catch (error) {
+          return caught(error);
+        }
+      },
+    }),
+    sessions: tool({
+      description:
+        "Past chats with this user. With no id: the list, newest first, with when each began and what it was about. " +
+        "With an id: detail \"gist\" (default) is that chat's recap; detail \"full\" is its messages, " +
+        "a page at a time (offset, limit; default 50, at most 200). Read the gist first; go full only for detail the gist lacks. Read only.",
+      inputSchema: z.object({
+        id: z.string().optional(),
+        detail: z.enum(["gist", "full"]).optional(),
+        offset: z.number().int().min(0).optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+      }),
+      execute: async ({ id, detail, offset, limit }) => {
+        try {
+          if (id === undefined) return await sessions.list(userId);
+          if (detail === "full") return await sessions.transcript(userId, id, { offset, limit });
+          return await sessions.read(userId, id);
         } catch (error) {
           return caught(error);
         }
