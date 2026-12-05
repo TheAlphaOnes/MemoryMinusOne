@@ -6,19 +6,17 @@ import { closeAll, setup } from "./harness.ts";
 afterAll(closeAll);
 
 describe("write path", () => {
-  it("refuses a ticket whose kind does not match the path", async () => {
+  it("takes the kind from the sector and ignores a stale type", async () => {
     const { user } = await setup();
-    await expect(
-      user.decisions.apply({
-        action: "store",
-        sector: "knowledge/preferences/",
-        type: "person",
-        fileId: "wrong",
-        facts: ["A person filed as a preference."],
-        reason: "mismatch",
-      }),
-    ).rejects.toMatchObject({ code: "invalid_ticket" });
-    expect(await user.history.log()).toEqual([]);
+    await user.decisions.apply({
+      action: "store",
+      sector: "knowledge/preferences/",
+      type: "person",
+      fileId: "dining",
+      facts: ["Loves pasta."],
+      reason: "an older caller still sends type",
+    } as DecisionTicket);
+    expect(await user.files.read("dining")).toMatchObject({ path: "knowledge/preferences/", kind: "preference" });
   });
 
   it("refuses to store over a file that already exists", async () => {
@@ -26,7 +24,6 @@ describe("write path", () => {
     const ticket: DecisionTicket = {
       action: "store",
       sector: "knowledge/facts/",
-      type: "fact",
       fileId: "one",
       facts: ["First."],
       reason: "first",
@@ -61,7 +58,6 @@ describe("write path", () => {
       user.decisions.apply({
         action: "store",
         sector: "knowledge/facts/",
-        type: "fact",
         fileId: "empty",
         facts: [],
         reason: "no facts",
@@ -72,7 +68,6 @@ describe("write path", () => {
       user.decisions.apply({
         action: "store",
         sector: "knowledge/facts/",
-        type: "fact",
         fileId: "quiet",
         facts: ["Something."],
       } as unknown as DecisionTicket),
@@ -82,7 +77,6 @@ describe("write path", () => {
       user.decisions.apply({
         action: "store",
         sector: "nope/",
-        type: "fact",
         fileId: "lost",
         facts: ["Something."],
         reason: "unknown sector",

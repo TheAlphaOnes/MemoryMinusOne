@@ -12,7 +12,6 @@ import {
   parseTicket,
   slugId,
   type DurableSector,
-  type Kind,
 } from "../utilities/index.js";
 
 export type DecisionInput = {
@@ -33,7 +32,6 @@ export type DecisionAction = "store" | "drop" | "correct" | "defer";
 export type DecisionTicket = {
   action: DecisionAction;
   sector?: string;
-  type?: Kind;
   title?: string;
   fileId?: string;
   facts?: readonly string[];
@@ -86,10 +84,10 @@ export function llmDecisionPlugin(): DecisionPlugin {
         ctx.model,
         [
           "Return one JSON object and nothing else.",
-          "Keys: action, sector, type, title, fileId, facts, aliases, links, supersedes, reason.",
+          "Keys: action, sector, title, fileId, facts, aliases, links, supersedes, reason.",
           "action is store, drop, correct, or defer. reason is required.",
           `Durable sectors: ${sectors}.`,
-          "Do not use sector sessions/ or type session. The attached session is not a fact.",
+          "Do not use sector sessions/. The attached session is not a fact.",
           `Session: ${JSON.stringify(ctx.session)}`,
           `Text: ${input.text}`,
         ].join("\n"),
@@ -234,7 +232,6 @@ export function systemOneDecisionPlugin(options: SystemOneDecisionOptions = {}):
       const fileId = options.fileId ? options.fileId(input) : slugId(input.text.split(/\s+/).slice(0, 6).join(" "));
       const body = {
         sector,
-        type: kindForSector(sector) ?? undefined,
         facts: options.facts ? options.facts(input) : [input.text],
         reason: `systemone chose ${action.choice} into ${sector} at confidence ${confidence.toFixed(2)}`,
       };
@@ -285,7 +282,7 @@ export function createDecision(port: MemoryPort, versioning: Versioning, fallbac
         });
         return { commitId: null };
       }
-      if (normalizeSector(ticket.sector ?? "") === "sessions/" || ticket.type === "session") {
+      if (normalizeSector(ticket.sector ?? "") === "sessions/") {
         throw new MemoryError("invalid_ticket");
       }
       const links = ticket.links ?? [];
@@ -294,7 +291,7 @@ export function createDecision(port: MemoryPort, versioning: Versioning, fallbac
         const sector = normalizeSector(ticket.sector);
         if (!isDurableSector(sector)) throw new MemoryError("unknown_sector");
         const kind = kindForSector(sector);
-        if (!kind || (ticket.type && ticket.type !== kind)) throw new MemoryError("invalid_ticket");
+        if (!kind) throw new MemoryError("unknown_sector");
         const fileId = ticket.fileId ?? (ticket.title ? slugId(ticket.title) : "");
         if (!fileId) throw new MemoryError("invalid_ticket");
         const existing = await port.headFile(userId, fileId);
@@ -330,7 +327,7 @@ export function createDecision(port: MemoryPort, versioning: Versioning, fallbac
       const sector = ticket.sector ? normalizeSector(ticket.sector) : current.path;
       if (!isDurableSector(sector)) throw new MemoryError("unknown_sector");
       const kind = kindForSector(sector);
-      if (!kind || (ticket.type && ticket.type !== kind)) throw new MemoryError("invalid_ticket");
+      if (!kind) throw new MemoryError("unknown_sector");
       const written = await versioning.commit({
         userId,
         actor: "decision",

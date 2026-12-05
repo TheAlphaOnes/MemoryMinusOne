@@ -11,7 +11,6 @@ afterAll(closeAll);
 const store = {
   action: "store",
   sector: "knowledge/preferences/",
-  type: "preference",
   fileId: "dining",
   facts: ["Likes pasta."],
   reason: "stated preference",
@@ -44,7 +43,6 @@ describe("parseTicket", () => {
 
   it("refuses an unknown action, an unknown kind, a missing reason, and a correction with no target", () => {
     expect(codeOf(() => parseTicket({ ...store, action: "upsert" }))).toBe("invalid_ticket");
-    expect(codeOf(() => parseTicket({ ...store, type: "banana" }))).toBe("invalid_ticket");
     expect(codeOf(() => parseTicket({ ...store, reason: "" }))).toBe("invalid_ticket");
     expect(codeOf(() => parseTicket({ action: "correct", facts: ["x"], reason: "r" }))).toBe("invalid_ticket");
     expect(codeOf(() => parseTicket(null))).toBe("invalid_ticket");
@@ -56,6 +54,10 @@ describe("parseTicket", () => {
     expect(parsed).not.toHaveProperty("supersedes");
     expect(parsed).not.toHaveProperty("links");
     expect(parsed).not.toHaveProperty("confidence");
+  });
+
+  it("drops a type key from an older caller, since the sector fixes the kind", () => {
+    expect(parseTicket({ ...store, type: "person" })).not.toHaveProperty("type");
   });
 
   it("trims the text it keeps", () => {

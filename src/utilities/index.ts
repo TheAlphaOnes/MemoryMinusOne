@@ -193,11 +193,8 @@ function withoutNulls(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== null));
 }
 
-const kinds = [...new Set<Kind>([...Object.values(durableSectors), "session"])] as [Kind, ...Kind[]];
-
 const ticketFields = {
   sector: text.optional(),
-  type: z.enum(kinds).optional(),
   title: text.optional(),
   fileId: text.optional(),
   facts: texts.min(1),
@@ -217,6 +214,10 @@ const ticketSchema = z.preprocess(
 );
 
 /**
+ * A ticket names a sector, not a kind: the kind is fixed by the sector, so
+ * asking for both only added a way to disagree. A `type` key from an older
+ * caller is dropped like any other unknown key.
+ *
  * A ticket whose shape has been checked. Whether its sector, kind, and target
  * exist is decided by apply, which can name the failure more precisely.
  */
