@@ -15,7 +15,7 @@ describe("memory benchmark", () => {
     const client = new PGlite();
     const db = drizzle(client) as never;
     await ensureMemoryTables(db);
-    const memory = createMemory({ db, models: { embedding: embeddingModel } });
+    const memory = createMemory({ db, models: { embedding: embeddingModel() } });
     await memory.users.create({ id: "bench", name: "Bench", timezone: "UTC", email: null });
     const user = await memory.for("bench");
 

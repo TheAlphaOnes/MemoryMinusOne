@@ -1,6 +1,9 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MmoProvider, toFileId, type Channel } from "../memorybench/provider.ts";
+import { MmoProvider, parseChannel, toFileId } from "../memorybench/provider.ts";
+import { costReport } from "../sarvam.ts";
+import { cachedEmbedding } from "../embedding-cache.ts";
+import { embeddingModel } from "../models.ts";
 import {
   LOCOMO_CATEGORIES,
   LOCOMO_PATH,
@@ -29,6 +32,7 @@ import { aggregate, groupByCategory, scoreQuestion, type QuestionScore } from ".
  * directory to start clean, or pass --clean.
  */
 
+type Channel = string;
 const CHANNELS: Channel[] = ["lexical", "embedding", "combined"];
 const SEARCH_LIMIT = 30;
 
@@ -105,9 +109,7 @@ async function main() {
   const channels = requested
     ? (requested.split(",").map((name) => name.trim()) as Channel[])
     : CHANNELS;
-  for (const channel of channels) {
-    if (!CHANNELS.includes(channel)) throw new Error(`unknown channel ${channel}; use ${CHANNELS.join(", ")}`);
-  }
+  for (const channel of channels) parseChannel(channel);
   const runName = option("run") ?? "full";
   const runDir = join(process.cwd(), "bench", "locomo", "run", runName);
   const dbDir = join(runDir, "db");
@@ -118,14 +120,15 @@ async function main() {
   mkdirSync(runDir, { recursive: true });
   // Persisting the database is what makes a resumed run cheap: ingestion and
   // embeddings are already there, so only the unscored questions are paid for.
-  process.env.MMO_PGLITE_DIR = dbDir;
+  if (!process.env.MMO_DATABASE_URL) process.env.MMO_PGLITE_DIR = dbDir;
 
   const ks = [1, 5, 10, SEARCH_LIMIT];
 
   const provider = new MmoProvider();
   await provider.initialize({
+    embedding: cachedEmbedding(embeddingModel(), join(process.cwd(), "bench", "locomo", "data", "embeddings.jsonl")),
     channel: "combined",
-    ingest: option("decide") === "laya" ? "laya" : "raw",
+    ingest: option("decide") === "laya" ? "laya" : option("decide") === "prism" ? "prism" : "raw",
   });
 
   const ingestStart = Date.now();
@@ -194,10 +197,12 @@ async function main() {
 
     for (const item of planned) {
       if (done.has(item.question.questionId)) continue;
+      const { channel: base, weights } = parseChannel(channel);
       const hits = await provider.search(item.question.question, {
         containerTag: item.sampleId,
         limit: SEARCH_LIMIT,
-        channel,
+        channel: base,
+        weights,
       });
       const ranking = hits.map((hit) => hit.fileId);
       const storedResult = {
@@ -247,6 +252,9 @@ async function main() {
       { label: "headline", scores: combined.filter((score) => score.category !== 5) },
     ], ks);
   }
+
+  const cost = costReport();
+  if (cost.rows.length > 0) console.log(`\nsarvam: ${cost.rows.map((row) => `${row.model} ${row.calls} calls`).join(", ")}; ₹${cost.inr.toFixed(2)}`);
 
   const out = option("json");
   if (out) {
