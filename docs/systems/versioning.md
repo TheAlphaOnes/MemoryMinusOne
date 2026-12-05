@@ -63,6 +63,7 @@ There is no `history.revert` in the first version. Reverting is a new commit tha
 ## What it refuses
 
 - A commit with no user.
+- A file with an empty id, or with aliases, facts, or links that are not lists of strings. That is `invalid_file`. Every write path reaches the tree through `commit`, so this is the one place a malformed row is stopped before it can make the user's tree unreadable.
 - A commit that links to a file id the user does not have, unless this same commit creates that id.
 - A commit with a stale parent. There is no such case to refuse: the caller does not supply a parent. The adapter reads it inside the transaction, under a row lock on the user, so writers are serialized and the parent is always current.
 - A branch name, a tag, or a remote.

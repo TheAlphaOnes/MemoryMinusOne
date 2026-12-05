@@ -1,6 +1,6 @@
 import { MemoryError } from "../errors.js";
 import type { Actor, CommitFile, CommitRow, FileRevision, MemoryPort } from "../port/index.js";
-import { renderMarkdown } from "../utilities/index.js";
+import { isStringArray, renderMarkdown } from "../utilities/index.js";
 
 export type FileView = {
   id: string;
@@ -37,6 +37,17 @@ function view(file: FileRevision | CommitFile): FileView {
 export function createVersioning(port: MemoryPort) {
   return {
     async commit(input: { userId: string; actor: Actor; message: string; files: CommitFile[] }) {
+      // Every write reaches the tree through here, and the adapter reads these
+      // columns back as string arrays. A row of any other shape would make
+      // every later read of this user's tree fail, so it never gets written.
+      for (const file of input.files) {
+        if (!isStringArray(file.aliases) || !isStringArray(file.facts) || !isStringArray(file.links)) {
+          throw new MemoryError("invalid_file", `${file.fileId} has a field that is not a list of strings`);
+        }
+        if (typeof file.fileId !== "string" || file.fileId.trim().length === 0) {
+          throw new MemoryError("invalid_file", "file id is empty");
+        }
+      }
       for (const file of input.files) {
         if (file.removed) continue;
         for (const link of file.links) {
