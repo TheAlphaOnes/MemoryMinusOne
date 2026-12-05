@@ -19,7 +19,7 @@ One saved change to a user's tree.
 
 `actor` is not `correction`. A correction is a commit whose message says it corrected something. The actor is whoever ran it, usually `dream` or `decision`. Adding `correction` as an actor would split one event across two concepts.
 
-History is one line per user. The parent pointer is that line. We do not implement branches, remotes, merge, rebase, or tags. There is nothing to merge, because writers are serialized through this module.
+History is one line per user. The parent pointer is that line. The latest commit is kept on the user row as `head_commit_id`, which every commit already locks, so a write finds its parent in one row read instead of scanning the user's history. A database written before that column existed gets it added by `ensureMemoryTables`, and the next commit backfills it. We do not implement branches, remotes, merge, rebase, or tags. There is nothing to merge, because writers are serialized through this module.
 
 ## What is stored, what moves
 
