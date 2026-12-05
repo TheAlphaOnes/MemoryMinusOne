@@ -1,12 +1,33 @@
-import { tool, type ToolSet } from "ai";
+import { tool, type Tool, type ToolSet } from "ai";
 import { z } from "zod";
-import { isMemoryError } from "../errors.js";
+import { isMemoryError, type MemoryCode } from "../errors.js";
 import type { createFiles } from "../files/index.js";
 import type { createSearch } from "../search/index.js";
 import type { createTodos } from "../todos/index.js";
 import type { createVersioning } from "../versioning/index.js";
 
-function caught(error: unknown): { error: string } {
+/** A tool answers with its result, or with the error code a read refused with. */
+type ReadTool<Input, Output> = Tool<Input, Output | { error: MemoryCode }>;
+
+type Result<F extends (...args: never[]) => unknown> = Awaited<ReturnType<F>>;
+type Files = ReturnType<typeof createFiles>;
+type Search = ReturnType<typeof createSearch>;
+type Versioning = ReturnType<typeof createVersioning>;
+type Todos = ReturnType<typeof createTodos>;
+
+/** The read-only tools mounted for one user. None of them can write. */
+export type MemoryTools = {
+  list: ReadTool<{ path?: string }, Result<Files["list"]>>;
+  read: ReadTool<{ id: string }, Result<Files["read"]>>;
+  grep: ReadTool<{ query: string; limit?: number }, Result<Search["lexical"]>>;
+  log: ReadTool<{ limit?: number }, Result<Versioning["log"]>>;
+  show: ReadTool<{ commit: string; fileId?: string }, Result<Versioning["show"]>>;
+  diff: ReadTool<{ commit: string }, Result<Versioning["diff"]>>;
+  todo_list: ReadTool<Record<string, never>, Result<Todos["list"]>>;
+  todo_read: ReadTool<{ id: string }, Result<Todos["read"]>>;
+};
+
+function caught(error: unknown): { error: MemoryCode } {
   if (isMemoryError(error)) return { error: error.code };
   throw error;
 }
@@ -17,7 +38,7 @@ export function createTools(input: {
   search: ReturnType<typeof createSearch>;
   versioning: ReturnType<typeof createVersioning>;
   todos: ReturnType<typeof createTodos>;
-}): ToolSet {
+}): MemoryTools {
   const { userId, files, search, versioning, todos } = input;
   return {
     list: tool({
@@ -109,5 +130,5 @@ export function createTools(input: {
         }
       },
     }),
-  };
+  } satisfies ToolSet;
 }

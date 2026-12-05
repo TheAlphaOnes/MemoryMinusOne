@@ -37,7 +37,9 @@ async function connect(): Promise<Connection> {
     };
   }
 
-  const client = postgres(url, { ssl: "require", max: 1 });
+  // TLS follows the URL's sslmode, so a hosted database and a local CI service
+  // container both work.
+  const client = postgres(url, { max: 1 });
   open.push(async () => {
     await client.end();
   });
@@ -75,6 +77,15 @@ export async function closeAll() {
     const close = open.pop();
     if (close) await close();
   }
+}
+
+/** Options for calling a tool's execute directly, outside a model loop. */
+export const toolCall = { toolCallId: "test", messages: [], context: undefined };
+
+/** The commit an applied store or correction made. Fails the test if it made none. */
+export function committed(result: { commitId: string | null }): string {
+  if (result.commitId === null) throw new Error("expected the ticket to make a commit");
+  return result.commitId;
 }
 
 export async function setup() {
