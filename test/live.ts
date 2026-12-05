@@ -43,7 +43,6 @@ const plugin = formulaDecisionPlugin([
     ticket: {
       action: "store",
       sector: "knowledge/preferences/",
-      type: "preference",
       fileId: "dining",
       facts: ["Loves pasta."],
       aliases: ["pasta", "takeout"],

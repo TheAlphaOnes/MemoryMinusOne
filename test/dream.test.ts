@@ -7,8 +7,8 @@ afterAll(closeAll);
 type User = Awaited<ReturnType<typeof setup>>["user"];
 
 async function seed(user: User) {
-  await user.decisions.apply({ action: "store", sector: "entities/people/", type: "person", fileId: "sam", facts: ["Owes 40.", "Lives in Pune."], reason: "person" });
-  await user.decisions.apply({ action: "store", sector: "workstreams/active/", type: "workstream", fileId: "move", facts: ["The move."], reason: "work" });
+  await user.decisions.apply({ action: "store", sector: "entities/people/", fileId: "sam", facts: ["Owes 40.", "Lives in Pune."], reason: "person" });
+  await user.decisions.apply({ action: "store", sector: "workstreams/active/", fileId: "move", facts: ["The move."], reason: "work" });
   return (await user.history.log()).length;
 }
 
@@ -135,7 +135,7 @@ describe("dream operations", () => {
   it("rolls dailies into a weekly file that links them, and replaces an earlier rollup", async () => {
     const { user } = await setup();
     for (const day of ["mon", "tue"]) {
-      await user.decisions.apply({ action: "store", sector: "timeline/daily/", type: "timeline", fileId: day, facts: [`Worked on ${day}.`], reason: "day" });
+      await user.decisions.apply({ action: "store", sector: "timeline/daily/", fileId: day, facts: [`Worked on ${day}.`], reason: "day" });
     }
     const first = await user.dream({
       mode: "deep",
@@ -156,7 +156,7 @@ describe("dream operations", () => {
   it("will not roll up over a file that is not a weekly timeline", async () => {
     const { user } = await setup();
     await seed(user);
-    await user.decisions.apply({ action: "store", sector: "timeline/daily/", type: "timeline", fileId: "mon", facts: ["Mon."], reason: "day" });
+    await user.decisions.apply({ action: "store", sector: "timeline/daily/", fileId: "mon", facts: ["Mon."], reason: "day" });
     const result = await user.dream({
       mode: "deep",
       model: ops([{ op: "rollup", fromIds: ["mon"], toId: "sam", facts: ["Overwritten."], reason: "collides with a person" }]),

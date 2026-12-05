@@ -18,7 +18,6 @@ describe("embedding cache", () => {
     await user.decisions.apply({
       action: "store",
       sector: "knowledge/preferences/",
-      type: "preference",
       fileId,
       facts: ["Loves pasta."],
       aliases: [],
@@ -48,7 +47,6 @@ describe("embedding cache", () => {
     await user.decisions.apply({
       action: "store",
       sector: "knowledge/preferences/",
-      type: "preference",
       fileId,
       facts: ["Loves pasta."],
       aliases: [],

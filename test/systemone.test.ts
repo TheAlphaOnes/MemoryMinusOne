@@ -35,7 +35,6 @@ describe("systemOneDecisionPlugin", () => {
     expect(ticket).toMatchObject({
       action: "store",
       sector: "knowledge/preferences/",
-      type: "preference",
       fileId: "i-love-pasta-get-me-some",
       facts: [input.text],
     });
@@ -104,7 +103,7 @@ describe("systemOneDecisionPlugin", () => {
     const { fetch, sent } = server(answer("store", "daily"));
     const ticket = await systemOneDecisionPlugin({ fetch, sectors: ["timeline/daily/", "knowledge/preferences/"] }).decide(input, ctx);
     expect(Object.keys((sent[0]?.body.questions as { sector: { criteria: object } }).sector.criteria)).toEqual(["preference", "daily"]);
-    expect(ticket).toMatchObject({ sector: "timeline/daily/", type: "timeline" });
+    expect(ticket).toMatchObject({ sector: "timeline/daily/" });
     await expect(systemOneDecisionPlugin({ fetch: server(answer("store", "daily")).fetch }).decide(input, ctx)).rejects.toMatchObject({
       code: "unknown_sector",
     });
