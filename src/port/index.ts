@@ -51,6 +51,9 @@ export type SessionRow = {
   completed: string[];
 };
 
+/** One message of a chat as the application handed it to compact. */
+export type TranscriptMessage = { id?: string; role: string; content: string };
+
 export type TodoRow = {
   id: string;
   title: string;
@@ -94,10 +97,12 @@ export interface MemoryPort {
   writeSession(
     userId: string,
     sessionId: string,
-    recap: Omit<SessionRow, "sessionId" | "openedAt"> & { openedAt?: string },
+    recap: Omit<SessionRow, "sessionId" | "openedAt"> & { openedAt?: string; transcript: TranscriptMessage[] },
   ): Promise<void>;
   readSession(userId: string, sessionId: string): Promise<SessionRow | null>;
+  /** Newest first, by when the chat began. Never includes transcripts. */
   listSessions(userId: string): Promise<SessionRow[]>;
+  readTranscript(userId: string, sessionId: string): Promise<TranscriptMessage[] | null>;
   addTodo(userId: string, todo: TodoRow): Promise<void>;
   listTodos(userId: string): Promise<TodoRow[]>;
   readTodo(userId: string, todoId: string): Promise<TodoRow | null>;

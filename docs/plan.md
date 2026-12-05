@@ -148,7 +148,7 @@ Every hit includes `section`, `kind`, and `reliable`. A `sessions/` hit is `reli
 
 ### 5. Read tools
 
-The eight tools in [systems/tools.md](systems/tools.md), built with the AI SDK `tool` helper, closed over one user id. A test calls each tool's `execute` without a model and checks it cannot write. `grep` calls lexical search. `log`, `show`, and `diff` call versioning.
+The tools in [systems/tools.md](systems/tools.md), built with the AI SDK `tool` helper, closed over one user id. A test calls each tool's `execute` without a model and checks it cannot write. `grep` calls lexical search. `log`, `show`, and `diff` call versioning.
 
 ### 6. Decision
 

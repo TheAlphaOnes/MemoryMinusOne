@@ -11,6 +11,7 @@ import type {
   ProfileRow,
   SessionRow,
   TodoRow,
+  TranscriptMessage,
   UserRow,
 } from "../port/index.js";
 
@@ -115,8 +116,12 @@ const ensureStatements = [
     open_loops jsonb not null,
     identifiers jsonb not null,
     completed jsonb not null,
+    transcript jsonb not null default '[]'::jsonb,
     primary key (user_id, session_id)
   )`,
+  // Tables created before transcripts were kept gain the column here. This
+  // only ever adds a column to an mmo_ table; it changes nothing else.
+  sql`alter table mmo_session_recap add column if not exists transcript jsonb not null default '[]'::jsonb`,
   sql`create table if not exists mmo_todo (
     user_id text not null,
     id text not null,
@@ -242,6 +247,26 @@ function revisionFrom(row: Record<string, unknown>, committedAt: string): FileRe
     links: textArray(row.links),
     removed: row.removed === true || row.removed === "t" || row.removed === "true",
   };
+}
+
+/**
+ * Every session read but readTranscript names its columns, so listing,
+ * searching, and assembling context never load a chat's full transcript.
+ */
+const sessionColumns = sql.raw(
+  "session_id, opened_at, written_at, from_message_id, to_message_id, anchors, open_loops, identifiers, completed",
+);
+
+function transcriptFrom(value: unknown): TranscriptMessage[] {
+  const list = typeof value === "string" ? (JSON.parse(value) as unknown) : value;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const message = entry as Record<string, unknown>;
+    const out: TranscriptMessage = { role: String(message.role), content: String(message.content) };
+    if (typeof message.id === "string") out.id = message.id;
+    return [out];
+  });
 }
 
 function sessionFrom(row: Record<string, unknown>): SessionRow {
@@ -422,10 +447,11 @@ export function createPort(db: MemoryDatabase): MemoryPort {
         await db.execute(sql`
           insert into mmo_session_recap (
             user_id, session_id, opened_at, written_at, from_message_id, to_message_id,
-            anchors, open_loops, identifiers, completed
+            anchors, open_loops, identifiers, completed, transcript
           ) values (
             ${userId}, ${sessionId}, ${openedAt}, ${recap.writtenAt}, ${recap.fromMessageId}, ${recap.toMessageId},
-            ${jsonParam(recap.anchors)}, ${jsonParam(recap.openLoops)}, ${jsonParam(recap.identifiers)}, ${jsonParam(recap.completed)}
+            ${jsonParam(recap.anchors)}, ${jsonParam(recap.openLoops)}, ${jsonParam(recap.identifiers)}, ${jsonParam(recap.completed)},
+            ${jsonParam(recap.transcript)}
           )
         `);
         return;
@@ -438,20 +464,34 @@ export function createPort(db: MemoryDatabase): MemoryPort {
           anchors = ${jsonParam(recap.anchors)},
           open_loops = ${jsonParam(recap.openLoops)},
           identifiers = ${jsonParam(recap.identifiers)},
-          completed = ${jsonParam(recap.completed)}
+          completed = ${jsonParam(recap.completed)},
+          transcript = ${jsonParam(recap.transcript)}
         where user_id = ${userId} and session_id = ${sessionId}
       `);
     },
     async readSession(userId, sessionId) {
       const row = rowsOf(
         await db.execute(sql`
-          select * from mmo_session_recap where user_id = ${userId} and session_id = ${sessionId}
+          select ${sessionColumns} from mmo_session_recap where user_id = ${userId} and session_id = ${sessionId}
         `),
       )[0];
       return row ? sessionFrom(row) : null;
     },
     async listSessions(userId) {
-      return rowsOf(await db.execute(sql`select * from mmo_session_recap where user_id = ${userId}`)).map(sessionFrom);
+      return rowsOf(
+        await db.execute(sql`
+          select ${sessionColumns} from mmo_session_recap where user_id = ${userId}
+          order by opened_at desc, session_id
+        `),
+      ).map(sessionFrom);
+    },
+    async readTranscript(userId, sessionId) {
+      const row = rowsOf(
+        await db.execute(sql`
+          select transcript from mmo_session_recap where user_id = ${userId} and session_id = ${sessionId}
+        `),
+      )[0];
+      return row ? transcriptFrom(row.transcript) : null;
     },
     async addTodo(userId, todo) {
       await db.execute(sql`
