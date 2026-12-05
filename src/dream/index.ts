@@ -11,24 +11,32 @@ export type DreamMode = "light" | "standard" | "deep";
 
 const text = z.string().trim().min(1);
 const facts = z.array(text).min(1);
-const rewrite = <Op extends string>(op: Op) => z.object({ op: z.literal(op), id: text, facts, reason: text });
-
 const opSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("move"), fromId: text, fact: text, toId: text, toSector: text, reason: text }),
-  rewrite("shorten"),
-  rewrite("generalize"),
-  rewrite("redact"),
-  rewrite("correct"),
+  z.object({ op: z.literal("rewrite"), id: text, facts, reason: text }),
   z.object({ op: z.literal("drop"), id: text, reason: text }),
   z.object({ op: z.literal("rollup"), fromIds: z.array(text).min(1), toId: text, facts, reason: text }),
 ]);
 
 export type DreamOp = z.infer<typeof opSchema>;
 
+/**
+ * A mode decides what a dream may read and whether it may take a file out of
+ * HEAD. It does not try to police what a rewrite means: shortening,
+ * generalizing, redacting, and correcting all replace one file's facts, and
+ * no name the model picks could prove which of them it did. The reason says,
+ * and the commit keeps the old wording either way.
+ */
 const allowed: Record<DreamMode, DreamOp["op"][]> = {
-  light: ["move", "shorten", "redact"],
-  standard: ["move", "shorten", "redact", "generalize", "correct"],
-  deep: ["move", "shorten", "redact", "generalize", "correct", "drop", "rollup"],
+  light: ["move", "rewrite"],
+  standard: ["move", "rewrite"],
+  deep: ["move", "rewrite", "drop", "rollup"],
+};
+
+const guidance: Record<DreamMode, string> = {
+  light: "Keep rewrites small: shorten wording and replace one-time secrets with generic wording.",
+  standard: "Rewrites may also generalize an example into a lasting trait, or replace a wrong claim with a dated correction.",
+  deep: "You may also drop a file whose plan is over, and roll daily files into a weekly file.",
 };
 
 /**
@@ -73,7 +81,8 @@ export function createDream(
           `Mode ${input.mode}. Return a JSON array of operations.`,
           `Allowed ops: ${allowed[input.mode].join(", ")}.`,
           "Each op needs reason. move needs fromId, fact, toId, toSector.",
-          "shorten, generalize, redact, correct need id and facts.",
+          "rewrite needs id and facts: the file's complete new fact list.",
+          guidance[input.mode],
           "drop needs id. rollup needs fromIds, toId, facts.",
           `Sectors: ${sectors}.`,
           readable

@@ -27,8 +27,8 @@ when the application decides a turn is worth keeping
                                            a ticket cannot write into sessions/
 
 when the application decides to consolidate
-  dream({ mode })                  ──►   commits: shorten, move, redact
-                                           and, in standard, generalize and correct
+  dream({ mode })                  ──►   commits: move a fact, rewrite a file
+                                           and, in deep, drop a file or roll up a week
                                            and, in deep, drop and rollup
 
 when the application wants the one-pager caught up

@@ -68,9 +68,9 @@ Each row is one reported commit. None of them is "append a line".
 | Revision | What changed | Operation we implement |
 | --- | --- | --- |
 | `c12e56c` | Moved a pending transfer detail off a person record and onto a workstream | `move` |
-| `59b7f36` | Shortened a narrative and turned a single example into a broader trait | `generalize` |
-| `61fb47e` | Replaced literal one-time codes with generic wording | `redact` |
-| `7e9e1c2` | Replaced a travel-fee claim with a correction | `correct` |
+| `59b7f36` | Shortened a narrative and turned a single example into a broader trait | `rewrite` |
+| `61fb47e` | Replaced literal one-time codes with generic wording | `rewrite` |
+| `7e9e1c2` | Replaced a travel-fee claim with a correction | `rewrite` |
 
 Old wording stays reachable in history. The current tree shows the edited file. See [versioning](versioning.md) and [dreaming](dreaming.md).
 

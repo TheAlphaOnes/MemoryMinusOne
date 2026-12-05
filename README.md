@@ -185,9 +185,9 @@ const { committed, rejected } = await user.dream({ mode: "standard", model });
 
 | Mode | Reads | May |
 | --- | --- | --- |
-| `light` | Files changed since the last dream | move a fact between files, shorten, redact one-time secrets |
-| `standard` | The whole tree | the above, plus generalize an example into a trait, correct a wrong claim |
-| `deep` | The whole tree | the above, plus drop a finished file, roll dailies into a weekly file |
+| `light` | Files changed since the last dream | `move` a fact between files, `rewrite` a file (shorten, redact a one-time secret) |
+| `standard` | The whole tree | the same, and rewrites may also generalize an example into a trait or correct a wrong claim |
+| `deep` | The whole tree | the above, plus `drop` a finished file and `rollup` dailies into a weekly file |
 
 Every operation is its own commit, so `show` on the parent still has the old wording. If the model returns anything outside the operation schema, the dream is refused and nothing is written.
 

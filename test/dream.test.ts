@@ -19,8 +19,8 @@ describe("dream output contract", () => {
     const { user } = await setup();
     const before = await seed(user);
     const model = ops([
-      { op: "shorten", id: "sam", facts: ["Owes 40."], reason: "valid on its own" },
-      { op: "shorten", id: "sam", facts: "Owes 40.", reason: "facts is a string" },
+      { op: "rewrite", id: "sam", facts: ["Owes 40."], reason: "valid on its own" },
+      { op: "rewrite", id: "sam", facts: "Owes 40.", reason: "facts is a string" },
     ]);
     await expect(user.dream({ mode: "light", model })).rejects.toMatchObject({ code: "invalid_dream" });
     expect(await user.history.log()).toHaveLength(before);
@@ -34,6 +34,30 @@ describe("dream output contract", () => {
       code: "invalid_dream",
     });
     expect(await user.history.log()).toHaveLength(before);
+  });
+
+  it("refuses the old per-intent names, which are one rewrite now", async () => {
+    const { user } = await setup();
+    const before = await seed(user);
+    for (const op of ["shorten", "generalize", "redact", "correct"]) {
+      await expect(user.dream({ mode: "deep", model: ops([{ op, id: "sam", facts: ["Owes 40."], reason: op }]) })).rejects.toMatchObject({
+        code: "invalid_dream",
+      });
+    }
+    expect(await user.history.log()).toHaveLength(before);
+  });
+
+  it("keeps drop and rollup to deep, and tells each mode what a rewrite may do", async () => {
+    const { user } = await setup();
+    await seed(user);
+    const standard = await user.dream({ mode: "standard", model: ops([{ op: "drop", id: "sam", reason: "not in standard" }]) });
+    expect(standard.rejected).toEqual([{ op: "drop", code: "invalid_dream" }]);
+    const light = recordingModel("[]");
+    await user.dream({ mode: "light", model: light.model });
+    expect(light.prompts[0]).toContain("Keep rewrites small");
+    const deep = recordingModel("[]");
+    await user.dream({ mode: "deep", model: deep.model });
+    expect(deep.prompts[0]).toContain("Allowed ops: move, rewrite, drop, rollup.");
   });
 
   it("refuses a reply that is not JSON, or not a list", async () => {
@@ -55,7 +79,7 @@ describe("dream output contract", () => {
     const { model, prompts } = recordingModel("[]");
     await user.dream({ mode: "light", model });
     expect(prompts[0]).toContain("workstreams/active/ (workstream)");
-    expect(prompts[0]).toContain("Allowed ops: move, shorten, redact.");
+    expect(prompts[0]).toContain("Allowed ops: move, rewrite.");
     expect(prompts[0]).not.toContain("sessions/");
   });
 });
@@ -99,12 +123,12 @@ describe("dream operations", () => {
     const result = await user.dream({
       mode: "light",
       model: ops([
-        { op: "shorten", id: "ghost", facts: ["x"], reason: "no such file" },
-        { op: "shorten", id: "sam", facts: ["Owes 40."], reason: "drop the city" },
+        { op: "rewrite", id: "ghost", facts: ["x"], reason: "no such file" },
+        { op: "rewrite", id: "sam", facts: ["Owes 40."], reason: "drop the city" },
       ]),
     });
-    expect(result.rejected).toEqual([{ op: "shorten", code: "unknown_file" }]);
-    expect(result.committed.map((item) => item.op)).toEqual(["shorten"]);
+    expect(result.rejected).toEqual([{ op: "rewrite", code: "unknown_file" }]);
+    expect(result.committed.map((item) => item.op)).toEqual(["rewrite"]);
     expect((await user.files.read("sam")).facts).toEqual(["Owes 40."]);
   });
 
