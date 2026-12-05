@@ -240,7 +240,7 @@ describe("embeddings", () => {
 });
 
 describe("dreaming", () => {
-  it("moves, generalizes, redacts, and corrects through commits", async () => {
+  it("moves a fact, and rewrites to generalize, redact, and correct, through commits", async () => {
     const { user } = await setup();
     await user.decisions.apply({
       action: "store",
@@ -260,11 +260,11 @@ describe("dreaming", () => {
     });
     const light = textModel(JSON.stringify([
       { op: "move", fromId: "sam", fact: "Pending transfer of 40.", toId: "move", toSector: "workstreams/active/", reason: "Moved pending transfer detail from a person record to a workstream" },
-      { op: "generalize", id: "sam", facts: ["A broad trait."], reason: "should not run in light" },
+      { op: "drop", id: "sam", reason: "drop is deep only" },
     ]));
     const moved = await user.dream({ mode: "light", model: light });
     expect(moved.committed.map((item) => item.op)).toEqual(["move"]);
-    expect(moved.rejected[0]?.op).toBe("generalize");
+    expect(moved.rejected[0]?.op).toBe("drop");
     expect((await user.files.read("sam")).facts).not.toContain("Pending transfer of 40.");
     expect((await user.files.read("move")).facts).toContain("Pending transfer of 40.");
     const parent = (await user.history.log())[0];
@@ -281,7 +281,7 @@ describe("dreaming", () => {
       reason: "story",
     });
     const standard = textModel(JSON.stringify([
-      { op: "generalize", id: "story", facts: ["Prefers long dinners."], reason: "Compressed narrative and generalized a behavioral example" },
+      { op: "rewrite", id: "story", facts: ["Prefers long dinners."], reason: "Compressed narrative and generalized a behavioral example" },
     ]));
     await user.dream({ mode: "standard", model: standard });
     expect((await user.files.read("story")).facts).toEqual(["Prefers long dinners."]);
@@ -295,7 +295,7 @@ describe("dreaming", () => {
       reason: "secret",
     });
     const redact = textModel(JSON.stringify([
-      { op: "redact", id: "code", facts: ["Had a one-time gate code."], reason: "Replaced literal one-time codes with generic wording" },
+      { op: "rewrite", id: "code", facts: ["Had a one-time gate code."], reason: "Replaced literal one-time codes with generic wording" },
     ]));
     const redacted = await user.dream({ mode: "light", model: redact });
     expect((await user.files.read("code")).facts.join(" ")).not.toContain("1234");
@@ -311,7 +311,7 @@ describe("dreaming", () => {
       reason: "claim",
     });
     const correct = textModel(JSON.stringify([
-      { op: "correct", id: "fee", facts: ["The travel fee was not refunded; corrected on 2026-09-21."], reason: "Replaced a travel-fee claim with corrective wording" },
+      { op: "rewrite", id: "fee", facts: ["The travel fee was not refunded; corrected on 2026-09-21."], reason: "Replaced a travel-fee claim with corrective wording" },
     ]));
     const fixed = await user.dream({ mode: "standard", model: correct });
     expect((await user.files.read("fee")).facts[0]).toContain("2026-09-21");
