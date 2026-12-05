@@ -14,3 +14,4 @@ bench/locomo/data/
 bench/locomo/run/
 bench/longmemeval/data/
 bench/longmemeval/run/
+bench/qa/

@@ -1,8 +1,11 @@
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import { MemoryError, createMemory, ensureMemoryTables, systemOneDecisionPlugin } from "../../src/index.ts";
 import type { EmbeddingModel } from "../../src/model.ts";
 import { decisionModel, embeddingModel as defaultEmbedding, systemOneBaseUrl } from "../models.ts";
+import { SARVAM_BASE, sarvamKey } from "../sarvam.ts";
 
 /**
  * Memory Minus One as a MemoryBench provider.
@@ -21,6 +24,16 @@ import { decisionModel, embeddingModel as defaultEmbedding, systemOneBaseUrl } f
  */
 
 export type Channel = "lexical" | "embedding" | "combined";
+
+/** "combined:0.3" is combined search with lexical weight 0.3 and embedding weight 0.7. */
+export function parseChannel(name: string): { channel: Channel; weights?: { lexical: number; embedding: number } } {
+  const [base, weight] = name.split(":");
+  if (base !== "lexical" && base !== "embedding" && base !== "combined") throw new Error(`unknown channel ${name}`);
+  if (weight === undefined) return { channel: base };
+  const lexical = Number(weight);
+  if (base !== "combined" || !(lexical >= 0 && lexical <= 1)) throw new Error(`bad channel ${name}`);
+  return { channel: base, weights: { lexical, embedding: 1 - lexical } };
+}
 
 export type UnifiedMessage = {
   role: "user" | "assistant";
@@ -43,6 +56,8 @@ export type SearchOptions = {
   threshold?: number;
   /** Overrides the configured channel for one query, so a run can compare all three. */
   channel?: Channel;
+  /** Overrides the combined weights for one query. */
+  weights?: { lexical: number; embedding: number };
 };
 export type IngestResult = { documentIds: string[]; taskIds?: string[] };
 export type IndexingProgress = { completedIds: string[]; failedIds: string[]; total: number };
@@ -51,8 +66,11 @@ export type MmoProviderConfig = {
   channel?: Channel;
   embedding?: EmbeddingModel;
   weights?: { lexical: number; embedding: number };
-  /** raw stores every turn under knowledge/facts/; laya routes it through the decision model. */
-  ingest?: "raw" | "laya";
+  /**
+   * raw stores every turn under knowledge/facts/; laya routes it through the
+   * local decision model; prism through Sarvam Prism, the hosted one.
+   */
+  ingest?: "raw" | "laya" | "prism";
   decision?: { model?: string; baseUrl?: string; minConfidence?: number };
 };
 
@@ -83,17 +101,18 @@ export class MmoProvider {
   concurrency = { default: 1, ingest: 1, search: 4 };
 
   private client: PGlite | null = null;
+  private sql: ReturnType<typeof postgres> | null = null;
   private memory: Memory | null = null;
   private handles = new Map<string, Promise<User>>();
   private channel: Channel = "combined";
-  private embedding: EmbeddingModel = defaultEmbedding;
+  private embedding: EmbeddingModel | null = null;
   private weights: { lexical: number; embedding: number } | undefined;
-  private ingestMode: "raw" | "laya" = "raw";
+  private ingestMode: "raw" | "laya" | "prism" = "raw";
   private decision = { model: decisionModel, baseUrl: systemOneBaseUrl, minConfidence: 0 };
 
   async initialize(config: MmoProviderConfig & { apiKey?: string; baseUrl?: string }): Promise<void> {
     this.channel = config.channel ?? "combined";
-    this.embedding = config.embedding ?? defaultEmbedding;
+    this.embedding = config.embedding ?? defaultEmbedding();
     this.weights = config.weights;
     this.ingestMode = config.ingest ?? "raw";
     this.decision = {
@@ -105,11 +124,24 @@ export class MmoProvider {
     // MMO_PGLITE_DIR keeps the database on disk so an interrupted run resumes
     // without re-ingesting and re-embedding. Unset, the provider is ephemeral,
     // which is what a fresh MemoryBench run wants.
-    const client = process.env.MMO_PGLITE_DIR ? new PGlite(process.env.MMO_PGLITE_DIR) : new PGlite();
-    this.client = client;
-    const db = drizzle(client) as never;
+    // MMO_DATABASE_URL runs against a real Postgres, the way a deployment would.
+    let db: never;
+    if (process.env.MMO_DATABASE_URL) {
+      this.sql = postgres(process.env.MMO_DATABASE_URL, { max: 10, onnotice: () => {} });
+      db = drizzlePostgres(this.sql) as never;
+    } else {
+      const client = process.env.MMO_PGLITE_DIR ? new PGlite(process.env.MMO_PGLITE_DIR) : new PGlite();
+      this.client = client;
+      db = drizzle(client) as never;
+    }
     await ensureMemoryTables(db);
     this.memory = createMemory({ db, models: { embedding: this.embedding } });
+  }
+
+  /** How many memories a container holds, so a chunked ingest can resume where it stopped. */
+  async count(containerTag: string): Promise<number> {
+    const user = await this.user(containerTag);
+    return (await user.files.list("knowledge/facts")).filter((entry) => entry.type === "file").length;
   }
 
   /** Whether this container has been ingested already, so a resumed run can skip it. */
@@ -155,13 +187,15 @@ export class MmoProvider {
         const fact = message.speaker ? `${message.speaker}: ${text}` : text;
 
         try {
-          if (this.ingestMode === "laya") {
+          if (this.ingestMode === "laya" || this.ingestMode === "prism") {
             // The library's real write path: the decision model picks the action
             // and the sector, then the ticket is applied. The file id stays the
             // dialog id so the evidence remains addressable.
+            const hosted = this.ingestMode === "prism";
             const plugin = systemOneDecisionPlugin({
-              model: this.decision.model,
+              model: hosted ? "sarvam-prism" : this.decision.model,
               baseUrl: this.decision.baseUrl,
+              ...(hosted ? { endpoint: `${SARVAM_BASE}/v2/systemone`, apiKey: sarvamKey() } : {}),
               minConfidence: this.decision.minConfidence,
               fileId: () => fileId,
               facts: () => [fact],
@@ -196,8 +230,8 @@ export class MmoProvider {
       }
     }
 
-    if (this.ingestMode === "laya") {
-      console.log(`laya stored ${documentIds.length}, dropped ${dropped} in ${options.containerTag}`);
+    if (this.ingestMode !== "raw") {
+      console.log(`${this.ingestMode} stored ${documentIds.length}, dropped ${dropped} in ${options.containerTag}`);
     }
 
     return { documentIds };
@@ -227,7 +261,7 @@ export class MmoProvider {
         ? await user.search.lexical(query, { limit })
         : channel === "embedding"
           ? await user.search.embedding(query, { limit })
-          : await user.search.combined(query, { limit, weights: this.weights });
+          : await user.search.combined(query, { limit, weights: options.weights ?? this.weights });
 
     return hits.map((hit) => ({
       id: hit.fileId,
@@ -256,6 +290,9 @@ export class MmoProvider {
     const client = this.client;
     this.client = null;
     if (client) await client.close();
+    const sql = this.sql;
+    this.sql = null;
+    if (sql) await sql.end();
   }
 }
 

@@ -63,3 +63,53 @@ function order(scores: number[]): number[] {
     .sort((left, right) => right.score - left.score || right.index - left.index)
     .map((entry) => entry.index);
 }
+
+/**
+ * bm25Rank with the index built once, for a corpus searched many times.
+ * Same scoring and tie order; only the word statistics are precomputed.
+ */
+export function prepareBm25(corpus: string[]): (query: string, limit: number) => number[] {
+  const k1 = 1.5;
+  const b = 0.75;
+  const epsilon = 0.25;
+  const lengths: number[] = [];
+  const postings = new Map<string, Array<[number, number]>>();
+  corpus.forEach((text, index) => {
+    const words = text.split(" ");
+    lengths.push(words.length);
+    const counts = new Map<string, number>();
+    for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1);
+    for (const [word, count] of counts) {
+      const list = postings.get(word) ?? [];
+      list.push([index, count]);
+      postings.set(word, list);
+    }
+  });
+  const avgdl = lengths.reduce((total, length) => total + length, 0) / Math.max(1, corpus.length);
+  const idf = new Map<string, number>();
+  let idfSum = 0;
+  const negative: string[] = [];
+  for (const [word, list] of postings) {
+    const value = Math.log(corpus.length - list.length + 0.5) - Math.log(list.length + 0.5);
+    idf.set(word, value);
+    idfSum += value;
+    if (value < 0) negative.push(word);
+  }
+  const floor = epsilon * (idfSum / Math.max(1, idf.size));
+  for (const word of negative) idf.set(word, floor);
+  return (query, limit) => {
+    const scores = new Map<number, number>();
+    for (const word of query.split(" ")) {
+      const weight = idf.get(word);
+      if (weight === undefined) continue;
+      for (const [index, tf] of postings.get(word) ?? []) {
+        const add = (weight * (tf * (k1 + 1))) / (tf + k1 * (1 - b + (b * (lengths[index] as number)) / avgdl));
+        scores.set(index, (scores.get(index) ?? 0) + add);
+      }
+    }
+    return [...scores.entries()]
+      .sort((left, right) => right[1] - left[1] || right[0] - left[0])
+      .slice(0, limit)
+      .map(([index]) => index);
+  };
+}

@@ -4,6 +4,8 @@ import { embed, embedMany } from "ai";
 import { cachedEmbedding } from "../embedding-cache.ts";
 import { MmoProvider } from "../memorybench/provider.ts";
 import { embeddingModel } from "../models.ts";
+import { costReport } from "../sarvam.ts";
+import { parseChannel } from "../memorybench/provider.ts";
 import { bm25Rank, denseRank } from "./baselines.ts";
 import { correctIds, downloadLongMemEval, isAbstention, loadLongMemEval, turnCorpus, type LongMemQuestion } from "./dataset.ts";
 import { scoreRanking, type QuestionMetrics } from "./metrics.ts";
@@ -26,11 +28,13 @@ import { scoreRanking, type QuestionMetrics } from "./metrics.ts";
  * question, and a rerun skips what is stored, so an interrupted run resumes.
  */
 
-const LIBRARY = ["lexical", "embedding", "combined"] as const;
+// A library channel is lexical, embedding, or combined; combined:<w> sets
+// the lexical weight to w and the embedding weight to 1 - w.
 const BASELINES = ["bm25", "dense"] as const;
-type Channel = (typeof LIBRARY)[number] | (typeof BASELINES)[number];
-const CHANNELS: Channel[] = [...LIBRARY, ...BASELINES];
-const NEEDS_EMBEDDING = new Set<Channel>(["embedding", "combined", "dense"]);
+type Channel = string;
+const CHANNELS: Channel[] = ["lexical", "embedding", "combined", "bm25", "dense"];
+const isLibrary = (channel: Channel) => !(BASELINES as readonly string[]).includes(channel);
+const needsEmbedding = (channel: Channel) => channel === "dense" || (isLibrary(channel) && channel !== "lexical");
 const LIMIT = 100;
 
 const flag = (name: string) => process.argv.includes(`--${name}`);
@@ -76,16 +80,16 @@ async function main() {
   const limit = option("questions") ? Number(option("questions")) : all.length;
   const questions = all.slice(0, limit);
   const channels = (option("channels")?.split(",").map((name) => name.trim()) ?? CHANNELS) as Channel[];
-  for (const channel of channels) if (!CHANNELS.includes(channel)) throw new Error(`unknown channel ${channel}`);
+  for (const channel of channels) if (isLibrary(channel)) parseChannel(channel);
 
   const runDir = join(process.cwd(), "bench", "longmemeval", "run", option("run") ?? "full");
   if (flag("clean")) rmSync(runDir, { recursive: true, force: true });
   mkdirSync(runDir, { recursive: true });
-  process.env.MMO_PGLITE_DIR = join(runDir, "db");
+  if (!process.env.MMO_DATABASE_URL) process.env.MMO_PGLITE_DIR = join(runDir, "db");
 
-  const usesEmbedding = channels.some((channel) => NEEDS_EMBEDDING.has(channel));
-  const embedding = cachedEmbedding(embeddingModel, join(process.cwd(), "bench", "longmemeval", "data", "embeddings.jsonl"));
-  const usesLibrary = channels.some((channel) => (LIBRARY as readonly string[]).includes(channel));
+  const usesEmbedding = channels.some(needsEmbedding);
+  const embedding = cachedEmbedding(embeddingModel(), join(process.cwd(), "bench", "longmemeval", "data", "embeddings.jsonl"));
+  const usesLibrary = channels.some(isLibrary);
   const provider = new MmoProvider();
   if (usesLibrary) await provider.initialize({ embedding });
 
@@ -103,7 +107,7 @@ async function main() {
     const texts = corpus.map((item) => item.text);
     const indexOf = new Map(corpus.map((_, index) => [`t${index}`, index]));
 
-    if (pending.some((channel) => (LIBRARY as readonly string[]).includes(channel)) && !(await provider.has(question.question_id))) {
+    if (pending.some(isLibrary) && !(await provider.has(question.question_id))) {
       const t0 = Date.now();
       await provider.ingest(
         [{ sessionId: question.question_id, messages: corpus.map((item, index) => ({ role: "user" as const, content: item.text, diaId: `t${index}` })) }],
@@ -123,7 +127,8 @@ async function main() {
         const query = (await embed({ model: embedding, value: question.question })).embedding;
         rankings = denseRank(vectors, query).slice(0, LIMIT);
       } else {
-        const hits = await provider.search(question.question, { containerTag: question.question_id, limit: LIMIT, channel });
+        const { channel: base, weights } = parseChannel(channel);
+        const hits = await provider.search(question.question, { containerTag: question.question_id, limit: LIMIT, channel: base, weights });
         rankings = hits.flatMap((hit) => {
           const index = indexOf.get(hit.fileId);
           return index === undefined ? [] : [index];
@@ -142,6 +147,8 @@ async function main() {
     }
   }
   if (usesLibrary) await provider.close();
+  const cost = costReport();
+  if (cost.rows.length > 0) console.log(`sarvam: ${cost.rows.map((row) => `${row.model} ${row.calls} calls ${row.input} tokens`).join(", ")}; ₹${cost.inr.toFixed(2)}`);
 
   report(questions, channels, stored, runDir, ingestMs);
 }
