@@ -55,6 +55,18 @@ function readStored(path: string): Stored[] {
     });
 }
 
+/** Embeds every text; an empty one, which the model refuses, gets a zero vector and so never ranks. */
+async function embedAll(model: Parameters<typeof embedMany>[0]["model"], texts: string[]): Promise<number[][]> {
+  const filled = texts.map((text, index) => ({ text: text.trim(), index })).filter((entry) => entry.text.length > 0);
+  const { embeddings } = await embedMany({ model, values: filled.map((entry) => entry.text) });
+  const width = embeddings[0]?.length ?? 0;
+  const out = texts.map(() => new Array<number>(width).fill(0));
+  filled.forEach((entry, position) => {
+    out[entry.index] = embeddings[position] as number[];
+  });
+  return out;
+}
+
 const mean = (values: number[]) => (values.length === 0 ? 0 : values.reduce((total, value) => total + value, 0) / values.length);
 const f3 = (value: number) => value.toFixed(3);
 
@@ -107,7 +119,7 @@ async function main() {
       if (channel === "bm25") {
         rankings = bm25Rank(texts, question.question).slice(0, LIMIT);
       } else if (channel === "dense") {
-        vectors ??= (await embedMany({ model: embedding, values: texts.map((text) => text.trim()) })).embeddings;
+        vectors ??= await embedAll(embedding, texts);
         const query = (await embed({ model: embedding, value: question.question })).embedding;
         rankings = denseRank(vectors, query).slice(0, LIMIT);
       } else {
