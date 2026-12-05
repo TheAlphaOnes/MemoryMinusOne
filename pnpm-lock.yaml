@@ -8,12 +8,6 @@ importers:
 
   .:
     dependencies:
-      ai:
-        specifier: ^7.0.111
-        version: 7.0.111(zod@4.6.5)
-      drizzle-orm:
-        specifier: ^0.45.3
-        version: 0.45.3(@electric-sql/pglite@0.5.8)(postgres@3.4.9)
       zod:
         specifier: ^4.6.5
         version: 4.6.5
@@ -27,6 +21,12 @@ importers:
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.2
+      ai:
+        specifier: ^7.0.111
+        version: 7.0.111(zod@4.6.5)
+      drizzle-orm:
+        specifier: ^0.45.3
+        version: 0.45.3(@electric-sql/pglite@0.5.8)(postgres@3.4.9)
       postgres:
         specifier: ^3.4.9
         version: 3.4.9
