@@ -94,6 +94,18 @@ Two plugins ship with the library.
 
 **SystemOne plugin.** `systemOneDecisionPlugin()` asks a decision model two choice questions, action and sector, over Ollama's `/v1/systemone` endpoint. The default model is laya (`layaDecisionModel`, `laya:421m-typed-decisions-mlx-fp16`) on `http://127.0.0.1:11434`. A decision model has no decoder, so it routes and the caller supplies the text: the input becomes the fact, and the file id is a slug of its first words, unless `facts` or `fileId` say otherwise. Below `minConfidence` (default 0.25) on the sector it defers. It can answer `correct` but cannot name the file to replace, so a correction takes its target from `supersedes`; without one it defers, or stores when `correctionWithoutTarget` is `"store"`. A malformed answer is `invalid_ticket` and an unknown sector is `unknown_sector`. A server that is down or answers with an error status is a transport error naming the address, not a ticket error. By default laya chooses among every durable sector except `timeline/daily/` and `timeline/weekly/` (`routedSectors`). Offered those, it filed any statement with a time word as a timeline event ("I love pasta, get me some tonight" became a daily event), and removing them raised sector accuracy from 23 to 30 of 36 labelled statements. Timeline files come from dream rollups. A caller who wants dated events routed directly passes `sectors`. `pnpm test:laya` runs it against a local server.
 
+A hosted decision service with the same request shape works too. `endpoint` is the full address to post to, and `apiKey` is sent as a bearer token. Sarvam's Decisions API serves Sarvam Prism:
+
+```ts
+systemOneDecisionPlugin({
+  model: "sarvam-prism",
+  endpoint: "https://api.sarvam.ai/v2/systemone",
+  apiKey: process.env.SARVAM_API_KEY,
+})
+```
+
+The key goes only to that endpoint. Nothing else in the library sends it anywhere.
+
 Any object with `decide` is a plugin. The core does not special-case the two built-ins past "they implement the type". A third plugin can call a classifier or a different prompting scheme. It still cannot write, and it still receives and returns the same shapes.
 
 `createMemory({ decision })` sets the default plugin. `decide` uses it. There is no default plugin that stores everything. If none was set and none was passed, `decide` throws `plugin_required`. Storing by default would make the judgment step decorative.

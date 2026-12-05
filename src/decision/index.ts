@@ -104,13 +104,23 @@ export const layaDecisionModel = "laya:421m-typed-decisions-mlx-fp16";
 /**
  * A decision model answers choice, yes/no, and scoring questions. It has no
  * decoder, so it cannot write facts: it routes, and the caller supplies the
- * text. See https://docs.ollama.com/api/systemone.
+ * text. Ollama serves the API locally (https://docs.ollama.com/api/systemone),
+ * and hosted services serve the same request shape: Sarvam's Decisions API
+ * runs Sarvam Prism at https://api.sarvam.ai/v2/systemone.
  */
 export type SystemOneDecisionOptions = {
   /** The decision model. Defaults to laya, `laya:421m-typed-decisions-mlx-fp16`. */
   model?: string;
-  /** Defaults to the local Ollama server, `http://127.0.0.1:11434`. */
+  /** Defaults to the local Ollama server, `http://127.0.0.1:11434`. The plugin posts to `<baseUrl>/v1/systemone`. */
   baseUrl?: string;
+  /**
+   * The full address to post to, for a hosted service whose path is not
+   * `/v1/systemone`, such as `https://api.sarvam.ai/v2/systemone`. Overrides
+   * baseUrl.
+   */
+  endpoint?: string;
+  /** Sent as `Authorization: Bearer <apiKey>`. A local Ollama server needs none. */
+  apiKey?: string;
   /** Below this sector confidence the plugin defers rather than guesses. Defaults to 0.25. */
   minConfidence?: number;
   /** How to name the file. Defaults to a slug of the first few words. */
@@ -180,7 +190,9 @@ const answerSchema = z.object({
 
 export function systemOneDecisionPlugin(options: SystemOneDecisionOptions = {}): DecisionPlugin {
   const model = options.model ?? layaDecisionModel;
-  const endpoint = `${(options.baseUrl ?? "http://127.0.0.1:11434").replace(/\/+$/, "")}/v1/systemone`;
+  const endpoint = options.endpoint ?? `${(options.baseUrl ?? "http://127.0.0.1:11434").replace(/\/+$/, "")}/v1/systemone`;
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (options.apiKey) headers.authorization = `Bearer ${options.apiKey}`;
   const minConfidence = options.minConfidence ?? 0.25;
   const send = options.fetch ?? fetch;
   const offered = new Set<DurableSector>(options.sectors ?? routedSectors);
@@ -195,7 +207,7 @@ export function systemOneDecisionPlugin(options: SystemOneDecisionOptions = {}):
       try {
         response = await send(endpoint, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers,
           body: JSON.stringify({
             model,
             state: input.text,
