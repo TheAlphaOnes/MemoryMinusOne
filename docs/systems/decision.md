@@ -118,7 +118,7 @@ An explicit "that is not happening anymore" about a fact we already stored is a 
 
 ## Audit row
 
-`apply` inserts `mmo_decision`: the user, the action, the reason, the ticket, and the commit id if one was written. `decide` alone inserts nothing. A crash between `decide` and `apply` leaves no row, which is accurate: nothing was decided into the store.
+`apply` inserts `mmo_decision`: the user, the action, the reason, the ticket, and the commit id if one was written. For `store` and `correct` the row is written in the commit's own transaction, so there is never a commit without its decision or a decision pointing at a commit that did not land. `decide` alone inserts nothing. A crash between `decide` and `apply` leaves no row, which is accurate: nothing was decided into the store.
 
 The audit row is not a file and is not searched.
 

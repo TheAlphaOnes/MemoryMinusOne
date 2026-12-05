@@ -7,6 +7,7 @@ export const mmoUser = pgTable("mmo_user", {
   name: text("name"),
   timezone: text("timezone"),
   email: text("email"),
+  headCommitId: text("head_commit_id"),
 });
 
 export const mmoCommit = pgTable("mmo_commit", {

@@ -93,3 +93,40 @@ describe("port queries", () => {
     for (const name of memoryIndexNames) expect(indexes).toContain(name);
   });
 });
+
+describe("write path", () => {
+  it("keeps the head commit on the user row, so a write never scans history for its parent", async () => {
+    const { user, raw } = await setup();
+    const ids = await grow(user, 5);
+    const head = await raw(`select head_commit_id from mmo_user where id = 'ada'`);
+    expect(head[0]?.head_commit_id).toBe(ids[ids.length - 1]);
+    const log = await user.history.log();
+    expect(log[0]?.id).toBe(ids[ids.length - 1]);
+    expect(log[0]?.parentId).toBe(ids[ids.length - 2]);
+  });
+
+  it("backfills the head of a user written before the head was kept", async () => {
+    const { user, raw } = await setup();
+    const ids = await grow(user, 3);
+    await raw(`update mmo_user set head_commit_id = null where id = 'ada'`);
+    const next = committed(await user.decisions.apply({ action: "correct", supersedes: "counter", facts: ["after"], reason: "after" }));
+    const log = await user.history.log();
+    expect(log.find((commit) => commit.id === next)?.parentId).toBe(ids[ids.length - 1]);
+    expect((await raw(`select head_commit_id from mmo_user where id = 'ada'`))[0]?.head_commit_id).toBe(next);
+  });
+
+  it("writes each decision in the transaction of the commit it caused", async () => {
+    const { user, raw } = await setup();
+    await grow(user, 4);
+    await user.decisions.apply({ action: "drop", reason: "noise" });
+    const rows = await raw(`
+      select d.action, d.commit_id, c.id as found from mmo_decision d
+      left join mmo_commit c on c.id = d.commit_id and c.user_id = d.user_id
+      where d.user_id = 'ada' order by d.created_at`);
+    expect(rows.map((row) => row.action)).toEqual(["store", "correct", "correct", "correct", "drop"]);
+    for (const row of rows.slice(0, 4)) expect(row.found).toBe(row.commit_id);
+    expect(rows[4]?.commit_id).toBeNull();
+    const commits = await raw(`select count(*)::int as n from mmo_commit where user_id = 'ada'`);
+    expect(Number(commits[0]?.n)).toBe(4);
+  });
+});
