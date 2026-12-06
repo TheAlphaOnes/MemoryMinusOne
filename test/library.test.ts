@@ -155,9 +155,31 @@ describe("tools", () => {
     expect(Object.keys(tools).sort()).toEqual(["diff", "grep", "list", "log", "read", "sessions", "show", "todo_list", "todo_read"]);
     const grep = await tools.grep?.execute?.({ query: "pasta" }, toolCall);
     expect(Array.isArray(grep) && grep[0]?.fileId).toBe("dining");
+    // A hit carries its text, so the model need not read every hit to judge it.
+    expect(Array.isArray(grep) && grep[0]?.text).toBe("Loves pasta.");
     expect((await user.history.log()).length).toBe(before);
     const empty = await tools.grep?.execute?.({ query: "" }, toolCall);
     expect(empty).toEqual({ error: "invalid_query" });
+  });
+
+  it("adds a search tool only when an embedding model was given", async () => {
+    const { db } = await setup();
+    const withModel = await createMemory({ db, models: { embedding: vectorModel() } }).for("ada");
+    await withModel.decisions.apply({
+      action: "store",
+      sector: "knowledge/preferences/",
+      fileId: "food",
+      facts: ["Loves pasta."],
+      aliases: [],
+      reason: "seed",
+    });
+    const tools = withModel.tools();
+    // "Italian noodles" shares no word with the file, so only the meaning finds it.
+    const hits = await tools.search?.execute?.({ query: "Italian noodles I enjoy" }, toolCall);
+    expect(Array.isArray(hits) && hits[0]).toMatchObject({ fileId: "food", text: "Loves pasta." });
+
+    const without = await createMemory({ db }).for("ada");
+    expect(without.tools().search).toBeUndefined();
   });
 });
 

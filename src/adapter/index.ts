@@ -582,9 +582,19 @@ export function createPort(db: MemoryDatabase): MemoryPort {
         `);
       }
     },
-    async listEmbeddings(userId, modelId) {
+    async listEmbeddingKeys(userId, modelId) {
       return rowsOf(
-        await db.execute(sql`select * from mmo_embedding where user_id = ${userId} and model_id = ${modelId}`),
+        await db.execute(sql`select file_id, revision_key from mmo_embedding where user_id = ${userId} and model_id = ${modelId}`),
+      ).map((row) => ({ fileId: String(row.file_id), revisionKey: String(row.revision_key) }));
+    },
+    async scanEmbeddings(userId, modelId, after, limit) {
+      const page = after === null ? sql`` : sql` and file_id > ${after}`;
+      return rowsOf(
+        await db.execute(sql`
+          select file_id, model_id, revision_key, vector from mmo_embedding
+          where user_id = ${userId} and model_id = ${modelId}${page}
+          order by file_id limit ${limit}
+        `),
       ).map((row) => ({
         fileId: String(row.file_id),
         modelId: String(row.model_id),

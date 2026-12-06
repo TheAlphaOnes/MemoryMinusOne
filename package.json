@@ -1,9 +1,8 @@
 {
   "name": "memory-minus-one",
-  "version": "0.0.0",
-  "private": true,
-  "description": "User-scoped memory for AI agents. A virtual filesystem in your database, with its own version history.",
-  "license": "MIT",
+  "version": "0.1.1",
+  "description": "Long-term memory for AI agents: a per-user virtual filesystem in your own Postgres, with git-style history, keyword and embedding search, decision tickets, and dreaming.",
+  "license": "PolyForm-Shield-1.0.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -14,7 +13,10 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE",
+    "skills"
   ],
   "scripts": {
     "build": "tsc",
@@ -27,18 +29,21 @@
     "bench": "vitest run --config vitest.bench.config.ts",
     "bench:locomo": "tsx bench/locomo/run.ts",
     "bench:longmemeval": "tsx bench/longmemeval/run.ts",
-    "bench:qa": "tsx bench/qa.ts"
+    "bench:qa": "tsx bench/qa.ts",
+    "prepublishOnly": "pnpm build && pnpm test"
   },
   "packageManager": "pnpm@10.28.2",
   "keywords": [
     "ai",
-    "memory",
     "agents",
-    "drizzle"
+    "memory",
+    "llm",
+    "ai-sdk",
+    "drizzle",
+    "postgres",
+    "rag"
   ],
   "dependencies": {
-    "ai": "^7.0.111",
-    "drizzle-orm": "^0.45.3",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -48,6 +53,23 @@
     "postgres": "^3.4.9",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.1"
+    "vitest": "^5.0.1",
+    "ai": "^7.0.111",
+    "drizzle-orm": "^0.45.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TheAlphaOnes/MemoryMinusOne.git"
+  },
+  "bugs": {
+    "url": "https://github.com/TheAlphaOnes/MemoryMinusOne/issues"
+  },
+  "homepage": "https://github.com/TheAlphaOnes/MemoryMinusOne#readme",
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "ai": "^7.0.111",
+    "drizzle-orm": "^0.45.3"
   }
 }

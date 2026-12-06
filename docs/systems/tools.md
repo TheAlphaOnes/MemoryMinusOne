@@ -12,7 +12,8 @@ Closed over the user id from `memory.for`. None of them takes a user id argument
 | --- | --- | --- | --- |
 | `list` | [files](files.md) `list` | Optional path | Names and ids under that path |
 | `read` | [files](files.md) `read` | File id | Path, kind, aliases, `reliable`, markdown |
-| `grep` | [search](search.md) `lexical` | Query, optional limit | Hits with file id, section, kind, `reliable`, and the tier that matched. Not embeddings. |
+| `grep` | [search](search.md) `lexical` | Query, optional limit | Hits with file id, section, kind, `reliable`, score, and the first 400 characters of the file's text. Not embeddings. |
+| `search` | [search](search.md) `combined` | Query, optional limit | The same hits, ranked by keywords and meaning together. Only present when `createMemory` was given an embedding model. |
 | `log` | [versioning](versioning.md) `log` | Optional limit | Commit id, actor, message, time, file ids. Not bodies. |
 | `show` | [versioning](versioning.md) `show` | Commit id, optional file id | The file or the commit's files, as markdown |
 | `diff` | [versioning](versioning.md) `diff` | Commit id | Before and after for each touched file |
@@ -22,7 +23,9 @@ Closed over the user id from `memory.for`. None of them takes a user id argument
 
 `sessions` lets the agent answer from the gist and go to the full chat only when the gist lacks the detail, such as exact wording or what was said on one day.
 
-`grep` is lexical on purpose. The probe image is a keyword search. `search.embedding` and `search.combined` stay application calls. The application can wrap them in its own tools and add those to the model's tool set. `user.tools()` does not include them, so a deployment with no embedding model still has an honest tool list.
+`grep` is lexical on purpose. The probe image is a keyword search. When the memory has an embedding model, `user.tools()` also returns `search`, over combined search; without one it does not, so the tool list never offers a tool that cannot run.
+
+Both return each hit's text, cut to 400 characters. The first version returned ids only, and an agent had to `read` each hit to know what it said. In the Eve benchmark (sarvam-105b, 300 LoCoMo questions) an agent with those tools read one to three of twenty hits and answered "I do not know" when the answer was in a hit it never opened. It scored 38.3% on those 300 questions. With text on every hit and the `search` tool, the same agent scored 62.0% with half the tool calls (1.9 a question against 3.6). See docs/research on the benchmark branch.
 
 ## What is not in the set
 
@@ -35,7 +38,7 @@ Closed over the user id from `memory.for`. None of them takes a user id argument
 | `profile.refresh` or `setIdentity` | Identity is the application's. The one-pager is a cache the application refreshes. |
 | `todos.add`, `todos.complete` | Default tools do not write the list. The application mounts writers if it wants them. |
 | A shell | There is no disk tree and no git binary. `log`, `show`, and `diff` are the git-shaped tools. |
-| `search.embedding`, `search.combined` | Optional channels. Not part of the default Instinct-shaped set. |
+| `search.embedding` alone | Combined search covers it, and `search` is only mounted when there is a model to run it. |
 
 A test that takes `user.tools()`, inspects each tool's execute, and finds a call that changes `mmo_head`, `mmo_todo`, `mmo_profile`, or `mmo_session_recap` is a failed test.
 
@@ -69,7 +72,7 @@ The model reaches an old fact with `log` and then `show`. That is the "only if i
 
 ## Invariants
 
-- `user.tools()` returns the same nine names every time.
+- `user.tools()` returns the same names every time: nine, plus `search` when the memory has an embedding model.
 - Every execute uses the user id the handle was built with.
 - No execute takes a model argument.
 - No execute writes.

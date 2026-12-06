@@ -110,7 +110,8 @@ export function createMemory(options: {
         context: {
           assemble: (input: { sessionId: string }) => context.assemble(userId, input.sessionId),
         },
-        tools: () => createTools({ userId, files, search, versioning, todos, sessions }),
+        tools: () =>
+          createTools({ userId, files, search, versioning, todos, sessions, hasEmbedding: options.models?.embedding !== undefined }),
       };
     },
   };
