@@ -56,13 +56,14 @@ export type SearchOptions = {
    * The most characters of a file's markdown sent to the embedding model.
    * Embedding models have a fixed input window (often 512 to 8192 tokens) and
    * reject anything longer, so a long file is embedded by its head. Lexical
-   * search still sees the whole file. Defaults to 8000.
+   * search still sees the whole file. Defaults to 5000, which stays under an
+   * 8192-token window even for dense text (numbers, code, non-English).
    */
   embeddingMaxChars?: number;
 };
 
 export function createSearch(port: MemoryPort, boundEmbedding?: EmbeddingModel, searchOptions: SearchOptions = {}) {
-  const maxChars = searchOptions.embeddingMaxChars ?? 8000;
+  const maxChars = searchOptions.embeddingMaxChars ?? 5000;
   return {
     async lexical(userId: string, query: string, options?: { limit?: number; includeUnreliable?: boolean }): Promise<SearchHit[]> {
       const ranked = rankLexical(query, await candidates(port, userId), options?.limit ?? 20);
