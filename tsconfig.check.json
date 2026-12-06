@@ -5,6 +5,13 @@
     "rootDir": ".",
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "test", "bench"],
-  "exclude": ["test/eve"]
+  "include": [
+    "src",
+    "test",
+    "bench"
+  ],
+  "exclude": [
+    "test/eve",
+    "bench/eve"
+  ]
 }
