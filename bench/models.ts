@@ -1,6 +1,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { EmbeddingModel } from "ai";
 import { layaDecisionModel } from "../src/index.ts";
+import { sarvamEmbedding } from "./sarvam.ts";
 
 /**
  * Ollama serves an OpenAI-compatible API on /v1, which is enough for the
@@ -14,9 +15,15 @@ export const ollama = createOpenAICompatible({
   baseURL: `${baseUrl}/v1`,
 });
 
-export const embeddingModel: EmbeddingModel = ollama.embeddingModel(
-  process.env.OLLAMA_EMBED_MODEL ?? "embeddinggemma-2:270m",
-);
+/**
+ * MMO_EMBED=sarvam uses Sarvam's hosted EmbeddingGemma 2; anything else, the
+ * local Ollama model. Built lazily so a run that never embeds needs no key.
+ */
+let chosen: EmbeddingModel | undefined;
+export function embeddingModel(): EmbeddingModel {
+  chosen ??= process.env.MMO_EMBED === "sarvam" ? sarvamEmbedding() : ollama.embeddingModel(process.env.OLLAMA_EMBED_MODEL ?? "embeddinggemma-2:270m");
+  return chosen;
+}
 
 export const decisionModel = process.env.OLLAMA_DECISION_MODEL ?? layaDecisionModel;
 

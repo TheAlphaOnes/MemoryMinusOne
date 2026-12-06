@@ -1,0 +1,20 @@
+{
+  "name": "memory-minus-one-eve-bench",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "eval": "eve eval"
+  },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.78",
+    "ai": "^7.0.111",
+    "drizzle-orm": "^0.45.3",
+    "eve": "^0.65.0",
+    "memory-minus-one": "file:../..",
+    "postgres": "^3.4.9",
+    "zod": "^4.6.5"
+  }
+}
