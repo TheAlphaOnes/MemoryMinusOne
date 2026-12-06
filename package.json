@@ -1,6 +1,6 @@
 {
   "name": "memory-minus-one",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Long-term memory for AI agents: a per-user virtual filesystem in your own Postgres, with git-style history, keyword and embedding search, decision tickets, and dreaming.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -15,7 +15,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "skills"
   ],
   "scripts": {
     "build": "tsc",
