@@ -4,8 +4,9 @@ dist/
 *.tsbuildinfo
 .DS_Store
 
-# Saved page scripts from the Instinct notes. The article and images stay.
-.context/**/*.js
+# The saved Instinct page is reference material that stays on the local
+# machine. It is not part of the repository.
+.context/
 
 # The LoCoMo benchmark downloads its dataset on demand (`pnpm bench:locomo
 # --download`) and checkpoints each question into a run directory, so neither

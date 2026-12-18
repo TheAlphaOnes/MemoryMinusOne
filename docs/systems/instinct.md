@@ -2,7 +2,7 @@
 
 Memory Minus One is not Instinct and not Supermemory. The shape of the files, the turn packet, the keyword search, and the consolidation edits comes from a public reconstruction of Instinct. This file is that evidence. The other system files say what we build from it.
 
-The notes live in `.context/instinct-memory-system/`. They are a saved post, [Dhravya Shah, 21 Sep 2026](https://x.com/DhravyaShah), plus six images. The post says the reconstruction was made by probing the product, not by reading its code, and that some of it may be wrong. Where the post and an image disagree, we follow the image.
+The notes live in `.context/instinct-memory-system/`, a folder kept on the local machine and not in this repository. They are a saved post, [Dhravya Shah, 21 Sep 2026](https://x.com/DhravyaShah), plus six images. The post says the reconstruction was made by probing the product, not by reading its code, and that some of it may be wrong. Where the post and an image disagree, we follow the image.
 
 ## The six images
 
